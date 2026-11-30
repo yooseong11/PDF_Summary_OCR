@@ -45,3 +45,56 @@ def test_split_chunks_keeps_page_ranges():
 def test_chunk_pages_splits_long_paragraphs():
     out = chunk_pages([{"page_no": 1, "text": "a" * 50 + "\n" + "b" * 50}, {"page_no": 2, "text": "c" * 130}], 60)
     assert [c["page_no"] for c in out] == [1, 1, 2, 2, 2] and max(len(c["text"]) for c in out) <= 60
+
+
+def test_extraction_reports_current_page_before_ocr():
+    import io
+    from PIL import Image
+    from app.services.extract import extract
+
+    frames = [Image.new('RGB', (20, 20), color) for color in ('white', 'black')]
+    data = io.BytesIO()
+    frames[0].save(data, format='TIFF', save_all=True, append_images=frames[1:])
+    events = []
+
+    class AI:
+        def ocr(self, png):
+            assert events[-1]['page'] == len(calls) + 1
+            calls.append(png)
+            return '인식한 텍스트', 'test'
+
+    calls = []
+    result = extract(data.getvalue(), 'image', AI(), {}, lambda **s: events.append(s))
+    assert len(result.pages) == 2
+    assert events == [{'phase': 'ocr', 'page': 1, 'total': 2},
+                      {'phase': 'ocr', 'page': 2, 'total': 2}]
+
+
+def test_summary_reports_page_range_and_final_stage():
+    from app.services.summarize import summarize
+
+    events = []
+
+    class AI:
+        def chat(self, *args, **kwargs):
+            if 'schema' not in kwargs:
+                assert events[-1]['phase'] == 'chunk_summary'
+                return '부분 메모', 'test'
+            assert events[-1] == {'phase': 'final_summary', 'total': 2}
+            return '{"overview":"개요","key_points":[{"title":"제목","description":"설명"}],"keywords":[]}', 'test'
+
+    summarize([{'page_no': 1, 'text': '가' * 30}, {'page_no': 2, 'text': '나' * 30}],
+              'local', AI(), {'summary': {'chunk_chars': 50}}, lambda **s: events.append(s))
+    assert [s.get('pages') for s in events[:-1]] == ['p.1', 'p.2']
+
+
+def test_progress_is_isolated_by_request(monkeypatch):
+    from app.services import progress
+
+    monkeypatch.setattr(progress, "_jobs", {})
+
+    progress.reporter('request-a')(phase='ocr', page=2, total=3)
+    progress.reporter('request-b')(phase='final_summary', total=5)
+    assert progress.get('request-a') == {'phase': 'ocr', 'page': 2, 'total': 3}
+    assert progress.get('request-b')['phase'] == 'final_summary'
+    assert progress.get('unknown') == {}

@@ -71,3 +71,10 @@ export interface ClientConfig {
     embedding: ModelState | null
   }
 }
+
+export interface ProcessingProgress {
+  phase?: 'converting' | 'analyzing' | 'ocr' | 'chunk_summary' | 'final_summary'
+  page?: number
+  total?: number
+  pages?: string
+}

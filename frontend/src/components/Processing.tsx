@@ -1,5 +1,6 @@
 // SCR-02 처리 중(로딩) / 오류: 단계 표시 · 경과 시간 · 오류 안내 · 다시 시도 (FR-09, FR-15)
 import { useEffect, useState } from 'react'
+import type { ProcessingProgress } from '../api/types'
 import type { ApiError } from '../api/client'
 
 export type Stage = 'uploading' | 'extracting' | 'summarizing'
@@ -16,8 +17,8 @@ const EXTRACT_LABEL: Record<ExtractKind, string> = {
   text: '텍스트 추출 중…', ocr: 'OCR 인식 중…', hwp: '한글(HWP) 문서 변환 중…',
 }
 
-export function Processing({ stage, uploadPct, extractKind, startedAt }: {
-  stage: Stage; uploadPct: number; extractKind: ExtractKind; startedAt: number
+export function Processing({ stage, uploadPct, extractKind, startedAt, progress }: {
+  progress?: ProcessingProgress; stage: Stage; uploadPct: number; extractKind: ExtractKind; startedAt: number
 }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -27,6 +28,13 @@ export function Processing({ stage, uploadPct, extractKind, startedAt }: {
   const label = stage === 'uploading' ? `업로드 중… ${uploadPct}%`
     : stage === 'extracting' ? EXTRACT_LABEL[extractKind]
     : '요약 중…'
+  const detail = stage === 'uploading' ? null
+    : stage === 'extracting' && progress?.phase === 'converting' ? '한글 문서를 PDF로 변환 중…'
+    : stage === 'extracting' && progress?.phase === 'analyzing' ? `${progress.page} / ${progress.total}페이지 분석 중…`
+    : stage === 'extracting' && progress?.phase === 'ocr' ? `${progress.page} / ${progress.total}페이지 글자 인식(OCR) 중…`
+    : stage === 'summarizing' && progress?.phase === 'chunk_summary' ? `${progress.pages?.replace('p.', '').replace('~', '–')}페이지 부분 요약 중… (전체 ${progress.total}페이지)`
+    : stage === 'summarizing' && progress?.phase === 'final_summary' ? `전체 ${progress.total}페이지 최종 요약·키워드 정리 중…`
+    : null
   const idx = STEPS.findIndex((s) => s.key === stage)
   const trail = STEPS.map((s, i) => (i < idx ? s.done : i === idx ? `${s.done.replace(' 완료', '')} 진행` : null))
     .filter(Boolean).join(' · ')
@@ -34,7 +42,7 @@ export function Processing({ stage, uploadPct, extractKind, startedAt }: {
   return (
     <div className="state-box" role="status" aria-live="polite">
       <div className="spinner" />
-      <div className="state-title">{label}</div>
+      <div className="state-title">{detail ?? label}</div>
       <div className="muted">{trail}</div>
       <div className="elapsed">경과 {sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`}</div>
       {extractKind === 'ocr' && stage === 'extracting' && (

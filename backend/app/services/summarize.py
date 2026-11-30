@@ -122,7 +122,7 @@ def split_chunks(pages: list[dict], size: int) -> list[tuple[str, str]]:
     return out
 
 
-def summarize(pages: list[dict], llm: str, ai: AIService, cfg: dict) -> tuple[dict, list[dict], str, float]:
+def summarize(pages: list[dict], llm: str, ai: AIService, cfg: dict, report=lambda **state: None) -> tuple[dict, list[dict], str, float]:
     """(summary{overview,key_points,conclusion}, keywords[{word,category,pages}], 모델명, 소요 초)."""
     sc = cfg.get("summary", {})
     t0 = time.perf_counter()
@@ -133,12 +133,14 @@ def summarize(pages: list[dict], llm: str, ai: AIService, cfg: dict) -> tuple[di
     if len(full) > chunk_chars:                                   # map → reduce (FR-06)
         notes = []
         for where, text in split_chunks(pages, chunk_chars):
+            report(phase="chunk_summary", pages=where, total=len(pages))
             out, _ = ai.chat(llm, SYSTEM, CHUNK_PROMPT.format(where=where, text=text))
             notes.append(f"({where})\n{out.strip()}")
         source = "다음은 긴 문서를 부분별로 정리한 메모이다.\n\n" + "\n\n".join(notes)
     else:
         source = full
 
+    report(phase="final_summary", total=len(pages))
     prompt = FINAL_PROMPT.format(n_points=sc.get("key_points", "3~5"), n_kw=sc.get("keywords", "5~10"), text=source)
     last_err, model = None, ""
     for attempt in range(2):

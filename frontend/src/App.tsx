@@ -2,7 +2,7 @@
 //                              SCR-05 문서 목록 → 저장된 결과 열기(다시 요약하지 않음)
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, toApiError } from './api/client'
-import type { ClientConfig, DocumentDetail, LlmChoice } from './api/types'
+import type { ClientConfig, DocumentDetail, LlmChoice, ProcessingProgress } from './api/types'
 import { DocumentList } from './components/DocumentList'
 import { Header, type Tab } from './components/Header'
 import { KeywordView } from './components/KeywordView'
@@ -26,9 +26,14 @@ function savedPreviewWidth(): number {
   return Number.isFinite(v) && v >= PREVIEW_MIN ? v : PREVIEW_DEFAULT
 }
 
+/** crypto.randomUUID 는 https·localhost 에서만 있다. 내부망 IP(http)로 열어도 동작하도록 대체값을 둔다. */
+function newJobId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 type Job =
   | { stage: 'idle'; docId?: number }                                     // docId: 목록에서 연 '요약 전' 문서
-  | { stage: Stage; docId?: number; uploadPct: number; startedAt: number }
+  | { stage: Stage; jobId: string; progress?: ProcessingProgress; docId?: number; uploadPct: number; startedAt: number }
   | { stage: 'error'; docId?: number; error: ApiError }
   | { stage: 'done'; docId: number }
 
@@ -69,6 +74,22 @@ export default function App() {
   useEffect(loadConfig, [loadConfig])
 
   const busy = job.stage === 'uploading' || job.stage === 'extracting' || job.stage === 'summarizing'
+  const activeJobId = busy && 'jobId' in job ? job.jobId : null
+  useEffect(() => {
+    if (!activeJobId) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    const poll = async () => {
+      try {
+        const progress = await api.progress(activeJobId, controller.signal)
+        if (!controller.signal.aborted) setJob((j) =>
+          'jobId' in j && j.jobId === activeJobId ? { ...j, progress } : j)
+      } catch { /* 진행 조회 실패는 본 작업의 성공·실패에 영향을 주지 않는다. */ }
+      if (!controller.signal.aborted) timer = setTimeout(poll, 700)
+    }
+    void poll()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [activeJobId])
   const allowed = cfg?.allowed_exts ?? DEFAULT_EXTS
   const maxMb = cfg?.max_upload_mb ?? 20
   const timeoutS = cfg?.ai_timeout_s ?? 600
@@ -89,10 +110,12 @@ export default function App() {
     let docId = summaryOnly ? job.docId : undefined
     const startedAt = Date.now()
     try {
+      const jobId = newJobId()
       if (docId === undefined) {
         if (!file) return
-        setJob({ stage: 'uploading', uploadPct: 0, startedAt })
+        setJob({ stage: 'uploading', jobId, uploadPct: 0, startedAt })
         const up = await api.upload(file, {
+          jobId,
           timeoutMs: (timeoutS * Math.max(1, preview.pages) + 60) * 1000,
           onProgress: (pct) => setJob((j) => (j.stage === 'uploading' ? { ...j, uploadPct: pct } : j)),
           onUploaded: () => setJob((j) => (j.stage === 'uploading' ? { ...j, stage: 'extracting' } : j)),
@@ -103,8 +126,8 @@ export default function App() {
         }
       }
       const id = docId
-      setJob({ stage: 'summarizing', docId: id, uploadPct: 100, startedAt })
-      await api.summarize(id, llm, { timeoutMs: (timeoutS * 3 + 60) * 1000 })
+      setJob({ stage: 'summarizing', jobId, docId: id, uploadPct: 100, startedAt })
+      await api.summarize(id, llm, { jobId, timeoutMs: (timeoutS * 3 + 60) * 1000 })
       const detail = await api.detail(id)
       setResult(detail)
       setResultTab('summary')
@@ -190,7 +213,7 @@ export default function App() {
                 </div>
               )}
               {(job.stage === 'uploading' || job.stage === 'extracting' || job.stage === 'summarizing') && (
-                <Processing stage={job.stage} uploadPct={job.uploadPct} extractKind={extractKind} startedAt={job.startedAt} />
+                <Processing progress={job.progress} stage={job.stage} uploadPct={job.uploadPct} extractKind={extractKind} startedAt={job.startedAt} />
               )}
               {job.stage === 'error' && <ErrorState error={job.error} onRetry={() => run(job.docId !== undefined)} />}
               {job.stage === 'done' && result && (

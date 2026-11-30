@@ -107,7 +107,7 @@ def preview_path(stored_path: str | Path, file_type: str) -> Path:
     return p.with_suffix(".pdf") if file_type == "hwp" else p
 
 
-def extract(data: bytes, kind: str, ai: AIService, cfg: dict) -> Extracted:
+def extract(data: bytes, kind: str, ai: AIService, cfg: dict, report=lambda **state: None) -> Extracted:
     """페이지별 텍스트 추출. HWP 는 PDF 로 바꿔 같은 경로로 처리하고 변환본을 돌려준다."""
     ex = cfg.get("extract", {})
     min_chars = int(ex.get("min_text_chars", 20))
@@ -125,6 +125,7 @@ def extract(data: bytes, kind: str, ai: AIService, cfg: dict) -> Extracted:
     try:
         if kind == "hwp":
             # HWP/HWPX → PDF 바이트로 바꾼 뒤 아래 PDF 경로로 처리. 원본 kind 는 호출자가 보관.
+            report(phase="converting")
             data, _manifest = to_pdf(data, ".hwpx" if data[:2] == b"PK" else ".hwp", cfg)
             converted, kind = data, "pdf"
         if kind == "pdf":
@@ -139,10 +140,12 @@ def extract(data: bytes, kind: str, ai: AIService, cfg: dict) -> Extracted:
                     raise TooManyPages(doc.page_count, max_pages)
                 for page in doc:
                     i = page.number
+                    report(phase="analyzing", page=i + 1, total=doc.page_count)
                     text = page.get_text("text").strip()
                     if len(re.sub(r"\s", "", text)) >= min_chars:
                         pages.append({"page_no": i + 1, "text": text, "source": "text_layer"})
                         continue
+                    report(phase="ocr", page=i + 1, total=doc.page_count)
                     pix = page.get_pixmap(dpi=dpi)
                     img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
                     pages.append({"page_no": i + 1, "text": run_ocr(_png(img, max_side)), "source": "ocr"})
@@ -155,6 +158,7 @@ def extract(data: bytes, kind: str, ai: AIService, cfg: dict) -> Extracted:
             if n > max_pages:
                 raise TooManyPages(n, max_pages)
             for i in range(n):
+                report(phase="ocr", page=i + 1, total=n)
                 im.seek(i)
                 pages.append({"page_no": i + 1, "text": run_ocr(_png(im.copy(), max_side)), "source": "ocr"})
     except AppError:

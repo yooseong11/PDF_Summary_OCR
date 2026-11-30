@@ -2,7 +2,7 @@
 import axios, { AxiosError } from 'axios'
 import { MSG, type MsgId } from '../messages'
 import type {
-  ClientConfig, DocumentDetail, ListResponse, LlmChoice, SimilarResponse, SummaryResponse, UploadResponse,
+  ProcessingProgress, ClientConfig, DocumentDetail, ListResponse, LlmChoice, SimilarResponse, SummaryResponse, UploadResponse,
 } from './types'
 
 export const http = axios.create({ baseURL: '/api' })
@@ -48,13 +48,15 @@ async function call<T>(p: Promise<{ data: T }>, fallback?: MsgId): Promise<T> {
 }
 
 export const api = {
+  progress: (jobId: string, signal: AbortSignal) => call<ProcessingProgress>(http.get(`/documents/progress/${jobId}`, { signal, timeout: 5000 })),
   config: () => call<ClientConfig>(http.get('/config')),
 
   /** IF-01 업로드 및 텍스트·OCR 추출 */
-  upload: (file: File, opts: { onProgress?: (pct: number) => void; onUploaded?: () => void; timeoutMs?: number; signal?: AbortSignal }) => {
+  upload: (file: File, opts: { jobId?: string; onProgress?: (pct: number) => void; onUploaded?: () => void; timeoutMs?: number; signal?: AbortSignal }) => {
     const form = new FormData()
     form.append('file', file)
     return call<UploadResponse>(http.post('/documents', form, {
+      params: { job_id: opts.jobId },
       timeout: opts.timeoutMs,
       signal: opts.signal,
       onUploadProgress: (e) => {
@@ -66,8 +68,8 @@ export const api = {
   },
 
   /** IF-02 키워드 분류 및 요약 */
-  summarize: (id: number, llm: LlmChoice, opts: { timeoutMs?: number; signal?: AbortSignal } = {}) =>
-    call<SummaryResponse>(http.post(`/documents/${id}/summary`, { llm }, { timeout: opts.timeoutMs, signal: opts.signal })),
+  summarize: (id: number, llm: LlmChoice, opts: { jobId?: string; timeoutMs?: number; signal?: AbortSignal } = {}) =>
+    call<SummaryResponse>(http.post(`/documents/${id}/summary`, { llm }, { params: { job_id: opts.jobId }, timeout: opts.timeoutMs, signal: opts.signal })),
 
   /** IF-03 문서 목록·검색 */
   list: (q: string, page: number) => call<ListResponse>(http.get('/documents', { params: { q: q || undefined, page } })),
