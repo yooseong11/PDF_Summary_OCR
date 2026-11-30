@@ -40,3 +40,22 @@ def test_relative_server_path_resolved_from_backend_dir():
     ai = make({})
     unl = next(s for s in ai.ocr_specs if s.name.startswith("unlimited"))
     assert unl.server.endswith("bench/.vendor/llama.cpp/build/bin/llama-server") and "/backend/../" not in unl.server
+
+
+@pytest.mark.parametrize("schema,expected", [(None, 384), ({"type": "object"}, 1024)])
+def test_summary_stage_token_limits_override_model_default(monkeypatch, schema, expected):
+    from types import SimpleNamespace
+
+    ai = make({})
+    captured = {}
+
+    class Client:
+        def generate(self, prompt, system, options):
+            captured.update(options)
+            return SimpleNamespace(text="{}")
+
+    monkeypatch.setattr(ai, "_call", lambda what, spec, fn: fn(Client()))
+    ai.chat("local", "system", "document", schema)
+    assert captured["max_tokens"] == expected
+    if schema:
+        assert captured["response_format"]["json_schema"]["schema"] == schema

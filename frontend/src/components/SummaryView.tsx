@@ -1,4 +1,4 @@
-// SCR-03 요약 결과: 문서 정보 · 개요 · 핵심 내용(키워드 굵게) · 결론 · 다운로드 · 새 문서 요약
+// SCR-03 요약 결과: 한눈에 보기 · 주요 내용 · 기존 저장 결론(있을 때) · 다운로드
 import { useState } from 'react'
 import { api, toApiError } from '../api/client'
 import type { DocumentDetail } from '../api/types'
@@ -22,9 +22,9 @@ export function SummaryView({ doc, onNew }: { doc: DocumentDetail; onNew: () => 
   return (
     <div className="summary">
       <div className="doc-info">{docInfoLine(doc)}</div>
-      <h3>개요</h3>
+      <h3>한눈에 보기</h3>
       <p>{s.overview}</p>
-      <h3>핵심 내용</h3>
+      <h3>주요 내용</h3>
       <ol className="points">
         {s.key_points.map((p, i) => (
           <li key={i}>
@@ -33,8 +33,10 @@ export function SummaryView({ doc, onNew }: { doc: DocumentDetail; onNew: () => 
           </li>
         ))}
       </ol>
-      <h3>결론</h3>
-      <p>{s.conclusion || '-'}</p>
+      {s.conclusion && <>
+        <h3>결론</h3>
+        <p>{s.conclusion}</p>
+      </>}
       <div className="actions">
         <button className="btn" disabled={busy !== null} onClick={() => download('txt')}>
           {busy === 'txt' ? '받는 중…' : '.txt 다운로드'}

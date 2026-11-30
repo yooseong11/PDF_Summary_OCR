@@ -126,7 +126,10 @@ class LocalAI(AIService):
         spec = self.llm_specs.get(llm)
         if spec is None:
             raise AIUnavailable(f"설정에 없는 LLM: {llm}")
-        opts = {}
+        # 현재 chat 호출은 요약 전용: 스키마 없는 호출은 중간 메모, 있는 호출은 최종 JSON.
+        sc = self.cfg.get("summary", {})
+        limit_key = "final_max_tokens" if schema else "chunk_max_tokens"
+        opts = {"max_tokens": int(sc.get(limit_key, 1024 if schema else 384))}
         if schema:
             opts["response_format"] = {"type": "json_schema",
                                        "json_schema": {"name": "result", "strict": True, "schema": schema}}
@@ -193,7 +196,7 @@ class FakeAI(AIService):
             "overview": " ".join(sents[:2]) or "문서 내용이 짧습니다.",
             "key_points": [{"title": (common[i] if i < len(common) else f"항목 {i + 1}"),
                             "description": sents[i + 2] if i + 2 < len(sents) else "추가 설명 없음"} for i in range(3)],
-            "conclusion": sents[-1] if sents else "결론 없음",
+            "conclusion": "",
             "keywords": [{"word": w, "category": cats[i % 3]} for i, w in enumerate(common[:8])],
         }
         return json.dumps(result, ensure_ascii=False), "fake-llm"

@@ -25,9 +25,11 @@ def summary_lines(doc: dict, summary: dict, keywords: list[dict], llm_model: str
     ocr = "OCR 사용" if doc["ocr_used"] else "텍스트 추출"
     out = [("title", f"{doc['file_name']} 요약"),
            ("meta", f"{doc['page_count']}쪽 · {ocr} · 요약 모델: {llm_model or '-'} · {doc['created_at'][:10]}"),
-           ("h", "개요"), ("p", summary["overview"]), ("h", "핵심 내용")]
+           ("h", "한눈에 보기"), ("p", summary["overview"]), ("h", "주요 내용")]
     out += [("li", f"{i}. {p['title']} — {p['description']}") for i, p in enumerate(summary["key_points"], 1)]
-    out += [("h", "결론"), ("p", summary["conclusion"] or "-"), ("h", "핵심 키워드")]
+    if summary.get("conclusion"):
+        out += [("h", "결론"), ("p", summary["conclusion"])]
+    out += [("h", "핵심 키워드")]
     by_cat: dict[str, list[str]] = {}
     for k in keywords:
         pages = f" (p.{', '.join(map(str, k['pages']))})" if k["pages"] else ""

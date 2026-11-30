@@ -39,12 +39,32 @@ def test_split_chunks_keeps_page_ranges():
     pages = [{"page_no": i, "text": "가" * 100} for i in range(1, 6)]
     chunks = split_chunks(pages, 250)
     assert [w for w, _ in chunks] == ["p.1~2", "p.3~4", "p.5"]
-    assert split_chunks([{"page_no": 1, "text": "나" * 500}], 200)[0] == ("p.1", "나" * 200)
+    assert split_chunks([{"page_no": 1, "text": "나" * 500}], 200)[0] == ("p.1", "[p.1]\n" + "나" * 200)
 
 
 def test_chunk_pages_splits_long_paragraphs():
     out = chunk_pages([{"page_no": 1, "text": "a" * 50 + "\n" + "b" * 50}, {"page_no": 2, "text": "c" * 130}], 60)
     assert [c["page_no"] for c in out] == [1, 1, 2, 2, 2] and max(len(c["text"]) for c in out) <= 60
+
+
+def test_export_omits_empty_conclusion_and_preserves_saved_conclusion():
+    from app.services.export import summary_lines
+
+    doc = {"file_name": "sample.pdf", "page_count": 1, "ocr_used": False,
+           "created_at": "2026-11-30"}
+    summary = {"overview": "핵심 메시지", "key_points": [{"title": "조건", "description": "측정 후 확정"}],
+               "conclusion": ""}
+    lines = summary_lines(doc, summary, [], "local")
+    assert ("h", "결론") not in lines
+    assert ("h", "한눈에 보기") in lines and ("h", "주요 내용") in lines
+    summary["conclusion"] = "기존 저장된 결론"
+    assert ("p", "기존 저장된 결론") in summary_lines(doc, summary, [], "local")
+
+
+def test_chunk_pages_retain_exact_source_page_markers():
+    chunks = split_chunks([{"page_no": 3, "text": "기존 SQLite 사용"},
+                           {"page_no": 4, "text": "PostgreSQL 전환 미구현"}], 100)
+    assert chunks == [("p.3~4", "[p.3]\n기존 SQLite 사용\n[p.4]\nPostgreSQL 전환 미구현")]
 
 
 def test_extraction_reports_current_page_before_ocr():

@@ -81,7 +81,9 @@ summary:
   chunk_chars: 6000          # 이보다 긴 문서는 나눠 요약한 뒤 합친다 (FR-06)
   max_chars: 60000           # 요약에 쓰는 최대 글자 수
   key_points: "3~5"          # 핵심 내용 항목 수
-  keywords: "5~10"           # 핵심 키워드 수
+  keywords: "5~7"            # 핵심 키워드 수
+  chunk_max_tokens: 384      # 중간 메모 출력 상한
+  final_max_tokens: 1024     # 최종 요약 JSON 출력 상한
 
 search:
   page_size: 10              # 목록 한 페이지 건수 (SCR-05)
