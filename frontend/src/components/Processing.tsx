@@ -32,7 +32,8 @@ export function Processing({ stage, uploadPct, extractKind, startedAt, progress 
     : stage === 'extracting' && progress?.phase === 'converting' ? '한글 문서를 PDF로 변환 중…'
     : stage === 'extracting' && progress?.phase === 'analyzing' ? `${progress.page} / ${progress.total}페이지 분석 중…`
     : stage === 'extracting' && progress?.phase === 'ocr' ? `${progress.page} / ${progress.total}페이지 글자 인식(OCR) 중…`
-    : stage === 'summarizing' && progress?.phase === 'chunk_summary' ? `${progress.pages?.replace('p.', '').replace('~', '–')}페이지 부분 요약 중… (전체 ${progress.total}페이지)`
+    : stage === 'summarizing' && progress?.phase === 'chunk_summary'
+      ? (progress.pages ? `${progress.pages.replaceAll('p.', '').replaceAll('~', '–')}페이지 부분 요약 중… (전체 ${progress.total}페이지)` : `부분 요약 중… (전체 ${progress.total}페이지)`)
     : stage === 'summarizing' && progress?.phase === 'final_summary' ? `전체 ${progress.total}페이지 최종 요약·키워드 정리 중…`
     : null
   const idx = STEPS.findIndex((s) => s.key === stage)
