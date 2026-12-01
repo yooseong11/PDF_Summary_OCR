@@ -16,6 +16,8 @@ from ..schemas import (DocumentDetail, ListItem, ListResponse, SummaryRequest, S
 from ..services import export, extract, hwp, progress, search, summarize
 from ..services.ai import normalize_llm
 
+JOB_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"                      # 진행 조회용 ID (클라이언트가 만든 UUID 등)
+
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 log = logging.getLogger("pdfbrief.api")
 
@@ -38,12 +40,15 @@ async def processing_progress(job_id: str):
 
 # ------------------------------------------------------------------ IF-01
 @router.post("", response_model=UploadResponse, summary="IF-01 업로드 및 텍스트·OCR 추출")
-def upload(request: Request, file: UploadFile = File(...), job_id: str | None = Query(None, max_length=64)):
+def upload(request: Request, file: UploadFile = File(...), job_id: str | None = Query(None, max_length=64, pattern=JOB_ID_PATTERN)):
     cfg = config.get()
     data = file.file.read()
     name = Path(file.filename or "upload").name
     kind = extract.validate(data, name, cfg)
-    pages, ocr_model, took, converted = extract.extract(data, kind, _ai(request), cfg, progress.reporter(job_id))
+    try:
+        pages, ocr_model, took, converted = extract.extract(data, kind, _ai(request), cfg, progress.reporter(job_id))
+    finally:
+        progress.clear(job_id)
 
     up_dir = config.resolve(cfg.get("storage", {}).get("data_dir", "data")) / "uploads"
     up_dir.mkdir(parents=True, exist_ok=True)
@@ -61,13 +66,16 @@ def upload(request: Request, file: UploadFile = File(...), job_id: str | None = 
 # ------------------------------------------------------------------ IF-02
 @router.post("/{doc_id}/summary", response_model=SummaryResponse, summary="IF-02 키워드 분류 및 요약")
 def summarize_document(doc_id: int, request: Request, background: BackgroundTasks, body: SummaryRequest | None = None,
-                       job_id: str | None = Query(None, max_length=64)):
+                       job_id: str | None = Query(None, max_length=64, pattern=JOB_ID_PATTERN)):
     cfg = config.get()
     _doc_or_404(doc_id)
     llm = normalize_llm((body or SummaryRequest()).llm)
     pages = db.get_pages(doc_id)
     ai = _ai(request)
-    summary, keywords, model, took = summarize.summarize(pages, llm, ai, cfg, progress.reporter(job_id))
+    try:
+        summary, keywords, model, took = summarize.summarize(pages, llm, ai, cfg, progress.reporter(job_id))
+    finally:
+        progress.clear(job_id)
     db.save_summary(doc_id, summary, keywords, llm, model, round(took, 2))
     background.add_task(search.index_safely, doc_id, ai, cfg)          # 유사 문서 검색용 색인 (응답 후)
     log.info("summary document=%s llm=%s model=%s keywords=%d elapsed=%.2fs", doc_id, llm, model, len(keywords), took)
