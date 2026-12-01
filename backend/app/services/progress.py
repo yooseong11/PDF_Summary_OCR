@@ -11,15 +11,19 @@ _jobs: dict[str, tuple[float, dict]] = {}
 _TTL = 3600
 
 
+def _sweep(now: float) -> None:
+    for key in [k for k, (t, _) in _jobs.items() if now - t > _TTL]:
+        del _jobs[key]
+
+
 def reporter(job_id: str | None) -> Callable[..., None]:
     def report(**state):
         if job_id is None:
             return
         now = monotonic()
         with _lock:
-            for key in list(_jobs):
-                if now - _jobs[key][0] > _TTL:
-                    del _jobs[key]
+            if job_id not in _jobs:                # 오래된 항목 정리는 새 작업이 등록될 때만 한다
+                _sweep(now)
             _jobs[job_id] = (now, state)
     return report
 
