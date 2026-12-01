@@ -79,13 +79,16 @@ export default function App() {
     if (!activeJobId) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
+    let failures = 0
     const poll = async () => {
       try {
         const progress = await api.progress(activeJobId, controller.signal)
+        failures = 0
         if (!controller.signal.aborted) setJob((j) =>
           'jobId' in j && j.jobId === activeJobId ? { ...j, progress } : j)
-      } catch { /* 진행 조회 실패는 본 작업의 성공·실패에 영향을 주지 않는다. */ }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 700)
+      } catch { failures += 1 /* 진행 조회 실패는 본 작업의 성공·실패에 영향을 주지 않는다. */ }
+      // 실패가 이어지면 0.7초 → 1.4 → 2.8 … 최대 10초까지 간격을 늘린다
+      if (!controller.signal.aborted) timer = setTimeout(poll, Math.min(700 * 2 ** failures, 10_000))
     }
     void poll()
     return () => { controller.abort(); clearTimeout(timer) }
