@@ -96,3 +96,40 @@ class InternalError(AppError):
 
     def __init__(self, detail: str = ""):
         super().__init__(detail[:300])
+
+
+class TaskCancelled(AppError):
+    status, code = 409, "TASK_CANCELLED"
+    message = "연결이 종료되어 작업을 취소했습니다."
+
+
+class TaskTimeout(AppError):
+    status, code = 504, "TASK_TIMEOUT"
+    message = "작업 제한 시간을 초과했습니다. 다시 시도해 주세요."
+
+
+class TaskInterrupted(AppError):
+    status, code = 409, "TASK_INTERRUPTED"
+    message = "서버 중단으로 작업이 완료되지 않았습니다. 다시 시도해 주세요."
+
+
+class DocumentBusy(AppError):
+    status, code = 409, "DOCUMENT_BUSY"
+    message = "처리 중인 문서는 작업이 끝난 뒤 삭제할 수 있습니다."
+
+
+def from_payload(payload: dict) -> AppError:
+    """저장·프로세스 경계에서 공통 오류를 원래 HTTP 상태와 함께 복원한다."""
+    classes = [AppError]
+    error_class = AppError
+    status = 500
+    while classes:
+        cls = classes.pop()
+        if cls.code == payload["code"]:
+            error_class, status = cls, cls.status
+            break
+        classes.extend(cls.__subclasses__())
+    error = error_class.__new__(error_class)
+    AppError.__init__(error, payload.get("detail", ""), message=payload["message"])
+    error.code, error.msg_id, error.status = payload["code"], payload.get("msg_id"), status
+    return error

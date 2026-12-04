@@ -10,7 +10,7 @@ import logging
 from collections.abc import Callable
 
 from .. import db
-from . import search, summarize
+from . import execution, search
 from .ai import AIService
 
 log = logging.getLogger("pdfbrief.pipeline")
@@ -22,7 +22,8 @@ def run_summary(doc_id: int, llm: str, mode: str, ai: AIService, cfg: dict,
     반환: {document_id, summary, keywords, llm, llm_model, elapsed_s} (SummaryResponse·작업 result 와 같은 모양).
     색인은 실패해도 요약 결과에 영향이 없다 (search.index_safely 가 기록만 남기고 삼킨다)."""
     pages = db.get_pages(doc_id)
-    summary, keywords, model, took = summarize.summarize(pages, llm, ai, cfg, mode=mode, on_progress=on_progress)
+    summary, keywords, model, took = execution.compute("summary", cfg, ai, (pages, llm, mode), on_progress)
+    execution.check()
     db.save_summary(doc_id, summary, keywords, llm, model, round(took, 2))
     search.index_safely(doc_id, ai, cfg)        # 임베딩 색인도 점유 안에서 (다음 파일과 겹치지 않게)
     log.info("summary document=%s llm=%s mode=%s sections=%d model=%s keywords=%d elapsed=%.2fs",

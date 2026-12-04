@@ -336,3 +336,14 @@ def documents_without_chunks(model: str) -> list[int]:
                          " AND EXISTS (SELECT 1 FROM summaries s WHERE s.document_id = d.id) ORDER BY d.id",
                          (model,)).fetchall()
     return [r["id"] for r in rows]
+
+
+def upload_paths() -> list[str]:
+    with _conn() as c:
+        return [row["stored_path"] for row in c.execute("SELECT stored_path FROM documents").fetchall()]
+
+
+def recover_pending_indexes() -> None:
+    with _conn() as c:
+        c.execute("UPDATE documents SET index_status = 'failed', index_error = %s WHERE index_status = 'pending'",
+                  ("서버 중단으로 색인이 완료되지 않았습니다. 다시 색인해 주세요.",))

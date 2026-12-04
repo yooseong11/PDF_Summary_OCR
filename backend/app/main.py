@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import sys
@@ -80,15 +81,33 @@ def create_app(cfg: dict | None = None, ai: ai_service.AIService | None = None) 
     async def lifespan(app: FastAPI):
         check_tls(cfg)                                 # HTTPS 설정이 잘못됐으면 시작하지 않음 (DB 실패와 같은 방식)
         db.init(config.database_url(cfg))              # PostgreSQL 접속 + 스키마 적용 (실패하면 시작하지 않음)
-        if office_service.available(cfg)[0]:           # 설치는 하지 않는다 — 확인과 안내만
-            log.info("LibreOffice: 사용 가능")
-        else:
-            log.warning("LibreOffice 없음 — Office 문서는 비활성화됩니다 (설치: cd backend && uv run python -m scripts.setup_office)")
-        app.state.ai = ai or ai_service.create(cfg)
+        from .services.documents import recover_upload_files
+        from .services import jobs as jobstore
+        try:
+            recover_upload_files(cfg)
+            db.recover_pending_indexes()
+            if office_service.available(cfg)[0]:
+                log.info("LibreOffice: 사용 가능")
+            else:
+                log.warning("LibreOffice 없음 — Office 문서는 비활성화됩니다 (설치: cd backend && uv run python -m scripts.setup_office)")
+            app.state.ai = ai or ai_service.create(cfg)
+            jobstore.initialize(cfg, app.state.ai)
+        except BaseException:
+            try:
+                if hasattr(app.state, "ai"):
+                    app.state.ai.shutdown()
+            finally:
+                db.close()
+            raise
         log.info("started ai_mode=%s db=postgresql", app.state.ai.mode)
-        yield
-        app.state.ai.shutdown()                        # 띄운 llama-server 종료
-        db.close()
+        try:
+            yield
+        finally:
+            await asyncio.to_thread(jobstore.shutdown)
+            try:
+                app.state.ai.shutdown()
+            finally:
+                db.close()
 
     app = FastAPI(title="Dr.Doc (똑똑)", version="0.1.0", lifespan=lifespan)
     app.state.cfg = cfg                                # 라우터는 deps.get_cfg 로 받는다 (config.get() 을 직접 읽지 않음)

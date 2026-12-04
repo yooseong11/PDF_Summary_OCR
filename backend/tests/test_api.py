@@ -84,9 +84,9 @@ class CountingAI(FakeAI):
     def __init__(self):
         self.calls = []
 
-    def chat(self, llm, system, prompt, schema=None):
+    def chat(self, llm, system, prompt, schema=None, on_text=None):
         self.calls.append(bool(schema))
-        return super().chat(llm, system, prompt, schema)
+        return super().chat(llm, system, prompt, schema, on_text=on_text)
 
 
 def test_long_document_is_summarized_in_chunks(make_client, digital_pdf):       # FR-06
@@ -143,11 +143,11 @@ class BrokenOnceAI(FakeAI):
     def __init__(self):
         self.n = 0
 
-    def chat(self, llm, system, prompt, schema=None):
+    def chat(self, llm, system, prompt, schema=None, on_text=None):
         self.n += 1
         if self.n == 1:
             return "죄송합니다, JSON 이 아닙니다", "fake-llm"
-        return super().chat(llm, system, prompt, schema)
+        return super().chat(llm, system, prompt, schema, on_text=on_text)
 
 
 def test_summary_retries_when_json_broken(make_client, digital_pdf):
@@ -161,13 +161,13 @@ class CtxOverflowAI(FakeAI):
     def __init__(self):
         self.final_calls = 0
 
-    def chat(self, llm, system, prompt, schema=None):
+    def chat(self, llm, system, prompt, schema=None, on_text=None):
         if schema is not None and "통합해" in prompt:
             self.final_calls += 1
             if self.final_calls == 1:
                 from app.errors import AIFailed
                 raise AIFailed("server error 400: request exceeds the available context size (8192 tokens)")
-        return super().chat(llm, system, prompt, schema)
+        return super().chat(llm, system, prompt, schema, on_text=on_text)
 
 
 def test_summary_retries_truncated_on_context_overflow(make_client, digital_pdf):

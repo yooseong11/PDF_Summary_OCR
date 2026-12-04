@@ -4,7 +4,7 @@
 '겹치지 않음'과 'FIFO'는 판정 코드가 아니라 구조(워커 1개, 큐 1개)로 보장된다.
 업로드 추출(IF-01)과 동기 요약(IF-02 직접 호출)은 submit() 으로 큐에 넣고 결과를 기다린다 —
 응답 형식은 예전과 같다. 요약 작업(POST /api/jobs)은 기다리지 않는다.
-단일 uvicorn 프로세스(기본 실행 방식) 기준이며, 재시작 내성은 목표가 아니다.
+단일 uvicorn 프로세스 기준. 공개 작업 이력을 저장하고 재시작 시 미완료 작업을 실패로 복원한다.
 끝난 작업(done·failed)은 최근 KEEP_FINISHED 건만 메모리에 둔다.
 """
 from __future__ import annotations
@@ -14,14 +14,16 @@ import queue
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from collections.abc import Callable
 from concurrent.futures import Future
 from dataclasses import dataclass
 from typing import Any
 
 from .. import config
-from ..errors import AppError, InternalError
-from . import pipeline
+from ..errors import AppError, InternalError, TaskInterrupted, from_payload
+from . import execution, pipeline
+from .job_history import JobHistory
 
 log = logging.getLogger("pdfbrief.jobs")
 
@@ -35,15 +37,151 @@ DRAFT_MAX = 20000                       # 생성 중 최종 요약 글을 쌓는
 class _Task:
     fn: Callable[[], Any]
     future: Future
-    job_id: str | None = None           # 작업 레코드가 있는 일이면 그 ID (동기 IF-02 는 레코드 없음)
+    job_id: str | None = None           # 작업 레코드가 있는 일이면 그 ID
+    control: execution.Control | None = None
 
 
 _job_lock = threading.Lock()
 _jobs: dict[str, dict] = {}
 _pending: queue.Queue = queue.Queue()   # _Task, 들어온 순서대로 처리
 _worker: threading.Thread | None = None
+_controls: dict[int, execution.Control] = {}
 _busy = 0                               # 큐에 있거나 실행중인 일의 수 (레코드 없는 동기 호출 포함)
 _listeners: set[Callable[[], None]] = set()   # 작업 상태가 바뀔 때 부르는 곳 (WS 가 구독, 스레드 안전해야 함)
+
+_history: JobHistory | None = None
+_history_signature: tuple | None = None
+
+
+def initialize(cfg: dict, ai) -> None:
+    """이전 실행의 미완료 작업을 실패로 복원한다. 저장 문서는 자동 재처리하지 않는다."""
+    global _history, _history_signature
+    history = JobHistory(config.resolve(config.settings(cfg).storage.data_dir) / "jobs.json")
+    records = history.read()  # 손상되었으면 덮어쓰지 않고 시작을 중단한다.
+    with _job_lock:
+        if _controls:
+            raise RuntimeError("실행 중인 작업이 있어 이력을 복원할 수 없습니다.")
+        _jobs.clear()
+        for record in records:
+            if record["status"] in ACTIVE:
+                record.update(status="failed", finished_at=time.time(),
+                              progress={"stage": "failed"}, error=TaskInterrupted().payload()["error"])
+            _jobs[record["job_id"]] = {**record, "ai": ai, "cfg": cfg}
+        _evict_finished()
+        _history, _history_signature = history, None
+        _write_history()
+    _notify()
+
+
+def _write_history() -> None:
+    """_job_lock 안에서 상태 전이만 저장한다. 토큰마다 디스크를 쓰지 않는다."""
+    global _history_signature
+    if _history is None:
+        return
+    signature = tuple((j["job_id"], j["status"], j.get("document_id"), j.get("mode"),
+                       j.get("finished_at")) for j in _jobs.values())
+    if signature == _history_signature:
+        return
+    records = [{**_public(job), "progress": {"stage": job["status"]}} for job in _jobs.values()]
+    _history.write(records)
+    _history_signature = signature
+
+
+def _register(job) -> None:
+    with _job_lock:
+        _jobs[job["job_id"]] = job
+        try:
+            _write_history()
+        except OSError as exc:
+            del _jobs[job["job_id"]]
+            raise InternalError("작업 이력을 저장하지 못해 실행을 시작하지 않았습니다.") from exc
+
+
+_document_lock = threading.RLock()
+_document_uses: dict[int, int] = {}
+
+
+@contextmanager
+def document_mutation():
+    """문서 검사·작업 등록·삭제를 같은 경계에서 처리한다."""
+    with _document_lock:
+        yield
+
+
+@contextmanager
+def using_document(document_id: int):
+    """작업 레코드가 없는 색인 처리도 삭제 검사에서 보호한다."""
+    with document_mutation():
+        _document_uses[document_id] = _document_uses.get(document_id, 0) + 1
+    try:
+        yield
+    finally:
+        with document_mutation():
+            left = _document_uses[document_id] - 1
+            if left:
+                _document_uses[document_id] = left
+            else:
+                del _document_uses[document_id]
+
+
+def ensure_document_idle(document_id: int) -> None:
+    from ..errors import DocumentBusy
+    with document_mutation():
+        if _document_uses.get(document_id) or active_for_document(document_id):
+            raise DocumentBusy()
+
+
+def request_summary(document_id: int, mode: str, llm: str, ai, cfg: dict, on_progress=None) -> dict:
+    from .. import db
+    from ..errors import NotFound
+    with document_mutation():
+        doc = db.get_document(document_id)
+        if doc is None:
+            raise NotFound(f"document {document_id}")
+        active = find_active(document_id, mode)
+        if active is not None:
+            if on_progress:
+                with _job_lock:
+                    _jobs[active["job_id"]].setdefault("callbacks", []).append(on_progress)
+                progress = active.get("progress") or {}
+                if progress.get("step"):
+                    event = {k: v for k, v in progress.items() if k not in ("stage", "draft")}
+                    if progress.get("draft"):
+                        event["delta"] = progress["draft"]
+                    on_progress(event)
+            return active
+        return (adopt(document_id, mode, llm, cfg=cfg, on_progress=on_progress)
+                or create_job(document_id, doc["file_name"], mode, llm, ai, cfg=cfg, on_progress=on_progress))
+
+
+def unsubscribe_progress(job_id, callback):
+    with _job_lock:
+        job = _jobs.get(job_id)
+        if job and callback in job.get("callbacks", []):
+            job["callbacks"].remove(callback)
+
+
+def wait_summary(job_id, on_progress):
+    previous = None
+    draft = ""
+    while True:
+        execution.check()
+        job = get_job(job_id)
+        if job is None:
+            raise InternalError("작업 기록을 찾을 수 없습니다.")
+        if job["status"] == "done":
+            return job["result"]
+        if job["status"] == "failed":
+            raise from_payload(job["error"])
+        progress = job.get("progress")
+        if on_progress and progress and progress != previous:
+            ev = {k: v for k, v in progress.items() if k not in ("stage", "draft")}
+            current_draft = progress.get("draft", "")
+            if current_draft:
+                ev["delta"] = current_draft[len(draft):] if current_draft.startswith(draft) else current_draft
+            on_progress(ev)
+            draft, previous = current_draft, progress
+        time.sleep(0.05)
 
 
 def subscribe(cb: Callable[[], None]) -> Callable[[], None]:
@@ -61,6 +199,10 @@ def subscribe(cb: Callable[[], None]) -> Callable[[], None]:
 def _notify() -> None:
     """(락 밖에서) 구독자에게 '바뀌었다'만 알린다. 구독자 오류가 작업 처리를 막지 않게 로그만 남긴다."""
     with _job_lock:
+        try:
+            _write_history()
+        except OSError:
+            log.exception("작업 이력 저장 실패; 이전 이력은 보존됩니다.")
         cbs = list(_listeners)
     for cb in cbs:
         try:
@@ -71,9 +213,13 @@ def _notify() -> None:
 
 def reset() -> None:
     """테스트용: 대기열과 작업 기록을 비운다 (실행 중인 워커는 둔다)."""
-    global _busy
+    global _busy, _history, _history_signature
     with _job_lock:
+        _history, _history_signature = None, None
         _jobs.clear()
+        for control in _controls.values():
+            control.cancelled.set()
+        _controls.clear()
         _busy = 0
     while True:
         try:
@@ -87,11 +233,29 @@ def submit(fn: Callable[[], Any], job_id: str | None = None) -> Future:
     """일을 큐 끝에 넣는다. 워커가 차례가 되면 fn() 을 실행하고, 결과나 예외를 Future 에 담는다."""
     global _busy
     fut: Future = Future()
+    control = execution.current() or execution.Control(float(config.settings(config.get()).jobs.timeout_s))
     with _job_lock:
         _busy += 1
-    _pending.put(_Task(fn, fut, job_id))
+        _controls[id(fut)] = control
+        _pending.put(_Task(fn, fut, job_id, control))
     _ensure_worker()
     return fut
+
+
+def shutdown() -> None:
+    """DB·모델을 닫기 전에 계산 취소와 워커의 저장 종료를 기다린다."""
+    with _job_lock:
+        for control in _controls.values():
+            control.interrupted = True
+            control.cancelled.set()
+    deadline = time.monotonic() + 15
+    while True:
+        with _job_lock:
+            if not _controls:
+                return
+        if time.monotonic() >= deadline:
+            raise RuntimeError("작업 종료를 확인하지 못해 DB 종료를 보류했습니다.")
+        time.sleep(0.05)
 
 
 def run_exclusive(fn: Callable[[], Any]) -> Any:
@@ -100,7 +264,7 @@ def run_exclusive(fn: Callable[[], Any]) -> Any:
 
 
 # ------------------------------------------------------------------ 작업 만들기
-def create_job(document_id: int, file_name: str, mode: str, llm: str, ai, cfg: dict | None = None) -> dict:
+def create_job(document_id: int, file_name: str, mode: str, llm: str, ai, cfg: dict | None = None, on_progress=None) -> dict:
     job_id = uuid.uuid4().hex[:12]
     now = time.time()
     job = {
@@ -117,10 +281,10 @@ def create_job(document_id: int, file_name: str, mode: str, llm: str, ai, cfg: d
         "started_at": None,
         "finished_at": None,
         "ai": ai,  # 워커가 요약에 사용 (LocalAI 내부 lock 으로 직렬화)
+        "callbacks": [on_progress] if on_progress else [],
         "cfg": cfg,  # 워커가 요약에 쓸 설정 (없으면 config.get() — 레코드를 직접 넣는 테스트용 폴백)
     }
-    with _job_lock:
-        _jobs[job_id] = job
+    _register(job)
     _notify()
     submit(lambda: _run_job(job_id), job_id)
     return _public(job)
@@ -155,7 +319,7 @@ def create_upload_job(file_name: str, ai) -> dict:
             "finished_at": None,
             "ai": ai,
         }
-        _jobs[job_id] = job
+    _register(job)
     _notify()
     return _public(job)
 
@@ -213,7 +377,7 @@ def fail_job(job_id: str, error: dict) -> None:
     _set(job_id, status="failed", finished_at=time.time(), error=error)
 
 
-def adopt(document_id: int, mode: str, llm: str, cfg: dict | None = None) -> dict | None:
+def adopt(document_id: int, mode: str, llm: str, cfg: dict | None = None, on_progress=None) -> dict | None:
     """추출까지 끝난 작업을 요약 큐에 이어붙인다 (없으면 None → 새로 만든다).
     FIFO 는 큐에 들어간 순서다 (업로드 시작 시각이 아니라 지금 들어온 순서)."""
     with _job_lock:
@@ -223,6 +387,8 @@ def adopt(document_id: int, mode: str, llm: str, cfg: dict | None = None) -> dic
         return None
     cands.sort(key=lambda j: j["created_at"], reverse=True)
     job = cands[0]
+    with _job_lock:
+        job["callbacks"] = [on_progress] if on_progress else []
     _set(job["job_id"], mode=mode, llm=llm, cfg=cfg, status="queued", error=None, progress={"stage": "queued"})
     submit(lambda: _run_job(job["job_id"]), job["job_id"])
     with _job_lock:
@@ -289,7 +455,13 @@ def _progress_cb(job_id: str) -> Callable[[dict], None]:
                 draft = (job.get("progress") or {}).get("draft", "")
                 cur["draft"] = (draft + p["delta"])[-DRAFT_MAX:] if "delta" in p else ""
             job["progress"] = cur
+            callbacks = list(job.get("callbacks", []))
         _notify()
+        for callback in callbacks:
+            try:
+                callback(p)
+            except Exception:
+                log.warning("summary progress listener failed", exc_info=True)
     return _cb
 
 
@@ -308,7 +480,10 @@ def _worker_loop() -> None:
     while True:
         task = _pending.get()
         try:
-            task.future.set_result(task.fn())
+            control = task.control or execution.Control(float(config.settings(config.get()).jobs.timeout_s))
+            with execution.scope(control):
+                result = task.fn()
+            task.future.set_result(result)
         except Exception as e:                      # 예상 못 한 오류가 워커를 죽이지 않게 — 그 일만 실패로
             task.future.set_exception(e)
             if task.job_id:
@@ -316,6 +491,7 @@ def _worker_loop() -> None:
         finally:
             with _job_lock:
                 _busy = max(0, _busy - 1)
+                _controls.pop(id(task.future), None)
 
 
 def _fail_if_unfinished(job_id: str, e: Exception) -> None:

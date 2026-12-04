@@ -140,18 +140,19 @@ def test_missing_index_shown_for_old_failures(client, digital_pdf):
     assert _row(client, doc)["index_status"] == "ok"
 
 
+class FirstDocDown(FakeAI):
+    def __init__(self):
+        super().__init__()
+        self.down = True
+
+    def embed(self, texts):
+        if self.down:
+            self.down = False                                    # 첫 문서만 실패 (나눠 보내지 않는 오류)
+            raise AIUnavailable("잠깐 꺼짐")
+        return super().embed(texts)
+
+
 def test_reindex_all_continues_after_failure(make_client, digital_pdf):
-    class FirstDocDown(FakeAI):
-        def __init__(self):
-            super().__init__()
-            self.down = True
-
-        def embed(self, texts):
-            if self.down:
-                self.down = False                                    # 첫 문서만 실패 (나눠 보내지 않는 오류)
-                raise AIUnavailable("잠깐 꺼짐")
-            return super().embed(texts)
-
     ai = FirstDocDown()
     with make_client(ai=ai) as c:
         a = upload(c, digital_pdf, "a.pdf").json()["document_id"]

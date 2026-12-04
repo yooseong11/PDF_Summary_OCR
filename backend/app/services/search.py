@@ -18,6 +18,7 @@ import numpy as np
 from .. import config, db
 from ..errors import AIFailed, AITimeout, AIUnavailable, IndexFailed, NotFound
 from .ai import AIService
+from . import execution
 from .textutil import strip_block_markers
 
 
@@ -94,15 +95,21 @@ def _embed_chunks(ai: AIService, chunks: list[dict], depth: int = 0) -> tuple[li
     return [{**c, "vector": vec} for c, vec in zip(chunks, v)], model
 
 
+def embed_all(chunks, ai):
+    done, model = [], ai.embed_model()
+    for i in range(0, len(chunks), EMBED_BATCH):
+        part, model = _embed_chunks(ai, chunks[i:i + EMBED_BATCH])
+        done.extend(part)
+    return done, model
+
+
 def index_document(doc_id: int, ai: AIService, cfg: dict) -> int:
     pages = db.get_pages(doc_id)
     chunks = chunk_pages(pages, config.settings(cfg).search.chunk_chars)
     if not chunks:
         return 0
-    done, model = [], ai.embed_model()
-    for i in range(0, len(chunks), EMBED_BATCH):
-        part, model = _embed_chunks(ai, chunks[i:i + EMBED_BATCH])
-        done += part
+    done, model = execution.compute("index", cfg, ai, (chunks,), None)
+    execution.check()
     db.save_chunks(doc_id, done, model)
     log.info("indexed document=%s chunks=%d (원래 %d) model=%s", doc_id, len(done), len(chunks), model)
     return len(done)
@@ -123,16 +130,18 @@ def friendly_error(e: Exception) -> str:
 
 def index_and_record(doc_id: int, ai: AIService, cfg: dict) -> int:
     """색인하고 결과(ok/failed)를 문서에 기록. 실패하면 IndexFailed (화면용 이유 포함)."""
-    db.set_index_status(doc_id, "pending")
-    try:
-        n = index_document(doc_id, ai, cfg)
-    except Exception as e:
-        reason = friendly_error(e)
-        db.set_index_status(doc_id, "failed", reason)
-        log.warning("임베딩 색인 실패 document=%s: %s", doc_id, e)
-        raise IndexFailed(str(e)[:300], message=f"유사 검색용 색인을 만들지 못했습니다: {reason}") from e
-    db.set_index_status(doc_id, "ok")
-    return n
+    from . import jobs
+    with jobs.using_document(doc_id):
+        db.set_index_status(doc_id, "pending")
+        try:
+            n = index_document(doc_id, ai, cfg)
+        except Exception as e:
+            reason = friendly_error(e)
+            db.set_index_status(doc_id, "failed", reason)
+            log.warning("임베딩 색인 실패 document=%s: %s", doc_id, e)
+            raise IndexFailed(str(e)[:300], message=f"유사 검색용 색인을 만들지 못했습니다: {reason}") from e
+        db.set_index_status(doc_id, "ok")
+        return n
 
 
 def index_safely(doc_id: int, ai: AIService, cfg: dict) -> None:
@@ -182,6 +191,6 @@ def similar(ai: AIService, cfg: dict, q: str | None = None, document_id: int | N
     else:
         if indexed == 0:
             return [], 0
-        qv = np.asarray(ai.embed([q or ""])[0][0], dtype=np.float32)
+        qv = np.asarray(execution.compute("embed", cfg, ai, ([q or ""],), None)[0][0], dtype=np.float32)
     ranked = db.nearest_documents(qv, model, top_k, exclude=document_id)
     return [(d, round(s, 4)) for d, s in ranked], indexed

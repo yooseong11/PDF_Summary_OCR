@@ -117,7 +117,12 @@ class AiSettings(_Section):
     # llamacpp·ocr·figure·llm·embedding 은 모델 정의 dict — 타입 없이 보존 (model_extra)
 
 
+class JobsSettings(_Section):
+    timeout_s: float = Field(default=1800, gt=0)
+
+
 class Settings(_Section):
+    jobs: JobsSettings = Field(default_factory=JobsSettings)
     server: ServerSettings = Field(default_factory=ServerSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     storage: StorageSettings = Field(default_factory=StorageSettings)

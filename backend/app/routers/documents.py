@@ -1,24 +1,26 @@
 """문서 API: IF-01 업로드·추출, IF-02 요약, IF-03 목록·검색, IF-04 상세, IF-05 다운로드, 요약 결과 삭제 (v0.22)."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import mimetypes
 import queue
 import threading
+import time
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
-from .. import db
+from .. import config, db
 from ..deps import get_ai, get_cfg, get_settings
 from ..errors import AppError, InternalError, NotFound, SummaryNotReady
 from ..schemas import (DeleteResponse, DocumentDetail, ListItem, ListResponse, SummaryMode, SummaryRequest,
                        SummaryResponse, UploadResponse)
 from ..services import documents as docs
-from ..services import export, extract, pipeline, search
+from ..services import execution, export, extract
 from ..services import jobs as jobstore
 from ..services.ai import normalize_llm
 
@@ -34,35 +36,73 @@ def _doc_or_404(doc_id: int) -> dict:
 
 
 # ------------------------------------------------------------------ IF-01
-def _stream_events(what: str, work):
-    """진행 NDJSON 줄 생성기: {"page", "pages", "step"} … 마지막 줄 {"done": true, "result" | "error"}.
-    work(on_progress) 는 별도 스레드에서 돌리고 (결과 모델을 돌려줌), 진행 알림을 큐로 받아 한 줄씩 내보낸다."""
-    q: queue.Queue = queue.Queue()
+async def _stream_events(what: str, work, cfg):
+    """연결 종료는 계산 취소로 전달하고, 소비되지 않는 진행 큐는 제한한다."""
+    q: queue.Queue = queue.Queue(maxsize=64)
+    control = execution.Control(float(config.settings(cfg).jobs.timeout_s))
+
+    def emit(ev):
+        while not control.cancelled.is_set():
+            try:
+                q.put(ev, timeout=0.1)
+                return
+            except queue.Full:
+                # 느린 소비자에게는 역압력을 주되, 계산 제한 시간을 넘겨 붙잡지 않는다.
+                if (not ev.get("done") and control.deadline is not None
+                        and time.monotonic() >= control.deadline):
+                    return
 
     def worker():
         try:
-            q.put({"done": True, "result": work(q.put).model_dump()})
+            with execution.scope(control):
+                result = work(emit).model_dump()
+            emit({"done": True, "result": result})
         except AppError as e:
-            log.warning("%s: %s %s (%s)", what, e.code, e.detail, e.msg_id)
-            q.put({"done": True, "error": e.payload()["error"]})
-        except Exception as e:                                # 처리 못 한 오류도 스트림 형식으로
+            emit({"done": True, "error": e.payload()["error"]})
+        except Exception as e:
             log.exception("streamed %s failed", what)
-            q.put({"done": True, "error": InternalError(str(e)).payload()["error"]})
+            emit({"done": True, "error": InternalError(str(e)).payload()["error"]})
 
     threading.Thread(target=worker, daemon=True).start()
-    while True:
-        ev = q.get()
-        yield json.dumps(ev, ensure_ascii=False) + "\n"
-        if ev.get("done"):
-            break
+    try:
+        while True:
+            try:
+                ev = q.get_nowait()
+            except queue.Empty:
+                await asyncio.sleep(0.05)
+                continue
+            yield json.dumps(ev, ensure_ascii=False) + "\n"
+            if ev.get("done"):
+                return
+    finally:
+        control.cancelled.set()
+
+
+async def _request_work(request, work, cfg):
+    control = execution.Control(float(config.settings(cfg).jobs.timeout_s))
+    def run():
+        with execution.scope(control):
+            return work()
+    task = asyncio.create_task(asyncio.to_thread(run))
+    try:
+        while not task.done():
+            if await request.is_disconnected():
+                from ..errors import TaskCancelled
+                raise TaskCancelled()
+            await asyncio.wait({task}, timeout=0.1)
+        return await task
+    finally:
+        if not task.done():
+            control.cancelled.set()
+            task.add_done_callback(lambda done: done.exception() if not done.cancelled() else None)
 
 
 @router.post("", response_model=UploadResponse, summary="IF-01 업로드 및 텍스트·OCR 추출")
-def upload(file: UploadFile = File(...),
+async def upload(request: Request, file: UploadFile = File(...),
            image_ocr: bool | None = Form(None, description="글자가 있는 쪽의 그림(그래프·캡처)도 읽기. 생략하면 설정 기본값(켬) — false 로 문서마다 끌 수 있음"),
            stream: bool = Query(False, description="1 이면 진행 상황을 NDJSON 줄로 보내고 마지막 줄에 결과 (화면 진행 막대용)"),
            ai=Depends(get_ai), cfg: dict = Depends(get_cfg)):
-    data = file.file.read()
+    data = await file.read(int(config.settings(cfg).upload.max_mb * 2**20) + 1)
     name = Path(file.filename or "upload").name
     kind = extract.validate(data, name, cfg)                  # 형식·크기 오류는 스트리밍 전에 일반 오류 응답으로
     tracked = jobstore.create_upload_job(name, ai)            # 알약용: 서버 등록은 요청 도착 즉시
@@ -75,28 +115,31 @@ def upload(file: UploadFile = File(...),
             **docs.run_upload(tracked_id, cfg, data, name, kind, ai, image_ocr, progress)))
 
     if stream:
-        return StreamingResponse(_stream_events(f"upload {name!r}", work), media_type="application/x-ndjson")
-    return work()
+        return StreamingResponse(_stream_events(f"upload {name!r}", work, cfg), media_type="application/x-ndjson")
+    return await _request_work(request, work, cfg)
 
 
 # ------------------------------------------------------------------ IF-02
 @router.post("/{doc_id}/summary", response_model=SummaryResponse, summary="IF-02 키워드 분류 및 요약")
-def summarize_document(doc_id: int, body: SummaryRequest | None = None,
+async def summarize_document(request: Request, doc_id: int, body: SummaryRequest | None = None,
                        stream: bool = Query(False, description="1 이면 진행 상황(조각 메모·구간·최종 요약)을 NDJSON 줄로 보내고 마지막 줄에 결과"),
                        ai=Depends(get_ai), cfg: dict = Depends(get_cfg)):
-    _doc_or_404(doc_id)
+    await asyncio.to_thread(_doc_or_404, doc_id)
     body = body or SummaryRequest()
     if stream:
         work = lambda progress: _summarize(doc_id, ai, cfg, body, progress)   # noqa: E731
-        return StreamingResponse(_stream_events(f"summary {doc_id}", work), media_type="application/x-ndjson")
-    return _summarize(doc_id, ai, cfg, body)
+        return StreamingResponse(_stream_events(f"summary {doc_id}", work, cfg), media_type="application/x-ndjson")
+    return await _request_work(request, lambda: _summarize(doc_id, ai, cfg, body), cfg)
 
 
 def _summarize(doc_id: int, ai, cfg: dict, body: SummaryRequest, on_progress=None) -> SummaryResponse:
     """한 번에 한 파일: 작업 큐에서 차례가 오면 통째로 처리 (변환·인식·OCR·임베딩·요약 직렬, D24).
     스트리밍(?stream=1)이면 이 함수가 스트림 스레드에서 돌며 워커가 끝나기를 기다린다."""
-    return jobstore.run_exclusive(lambda: SummaryResponse(
-        **pipeline.run_summary(doc_id, normalize_llm(body.llm), body.mode, ai, cfg, on_progress)))
+    job = jobstore.request_summary(doc_id, body.mode, normalize_llm(body.llm), ai, cfg, on_progress=on_progress)
+    try:
+        return SummaryResponse(**jobstore.wait_summary(job["job_id"], None))
+    finally:
+        jobstore.unsubscribe_progress(job["job_id"], on_progress)
 
 
 # ------------------------------------------------------------------ IF-03
@@ -163,11 +206,6 @@ def download(doc_id: int, format: str = Query("txt", pattern="^(txt|pdf)$"),
 @router.delete("/{doc_id}", response_model=DeleteResponse, summary="요약 결과 삭제 (마지막 결과면 업로드 파일·원문·색인까지)")
 def delete(doc_id: int, mode: SummaryMode | None = Query(None, description="지울 요약 방식. 생략하면 문서 전체(요약 전 문서 포함)"),
            cfg: dict = Depends(get_cfg)):
-    try:
-        doc = db.delete_result(doc_id, mode)
-    except KeyError as e:
-        raise NotFound(str(e)) from e
-    if doc is not None:                                        # 문서까지 지웠으면 디스크의 원본·변환 PDF 도 정리 (용량)
-        docs.remove_files(cfg, doc)
+    doc = docs.delete_result(doc_id, mode, cfg)
     log.info("delete document=%s mode=%s document_deleted=%s", doc_id, mode, doc is not None)
     return DeleteResponse(document_id=doc_id, mode=mode, document_deleted=doc is not None)

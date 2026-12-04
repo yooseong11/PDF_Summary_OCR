@@ -6,13 +6,18 @@
 from __future__ import annotations
 
 import logging
+import json
+import re
 import uuid
+
+import psycopg
+from psycopg_pool import PoolTimeout
 from collections.abc import Callable
 from pathlib import Path
 
 from .. import config, db
 from ..errors import AppError, InternalError, NotFound
-from . import extract
+from . import execution, extract
 from .extract.inputs import hwp, office
 from . import jobs as jobstore
 from .ai import AIService
@@ -37,18 +42,31 @@ def store_upload(cfg: dict, data: bytes, name: str, kind: str, ex: extract.Extra
     paths = [stored]
     if converted is not None:
         paths.append(extract.preview_path(stored, kind))
+    marker = stored.with_name(stored.stem + ".pending.json")
+    marker.write_text(json.dumps([path.name for path in paths]), encoding="utf-8")
     try:
         stored.write_bytes(data)                              # 원본은 항상 그대로 보관
         if converted is not None:                            # HWP·Office 미리보기 PDF
             paths[1].write_bytes(converted)
         doc_id = db.create_document(name, stored, len(data), kind, pages, ocr_model, round(took, 2))
+    except (psycopg.OperationalError, db.DBUnavailable, PoolTimeout):
+        # COMMIT 직후 연결이 끊겼을 수 있다. 재시작 때 DB와 대조하기 전에는 지우지 않는다.
+        raise
     except Exception:
         for path in paths:
             try:
                 path.unlink(missing_ok=True)
             except OSError:
                 log.exception("failed to clean up upload file %s", path)
+        try:
+            marker.unlink(missing_ok=True)
+        except OSError:
+            log.exception("failed to clean up upload marker %s", marker)
         raise
+    try:
+        marker.unlink(missing_ok=True)
+    except OSError:
+        log.warning("업로드 완료 기록 정리는 다음 시작 때 재시도합니다: %s", marker)
     ocr_pages = [p["page_no"] for p in pages if p["source"] == "ocr" or p.get("ocr_regions")]
     log.info("upload document=%s file=%r pages=%d ocr_pages=%s image_ocr=%s extract=%.2fs",
              doc_id, name, len(pages), ocr_pages, image_ocr, took)
@@ -85,8 +103,9 @@ def run_upload(job_id: str, cfg: dict, data: bytes, name: str, kind: str, ai: AI
     예외는 그대로 올린다 — 공용 오류 핸들러(스트리밍이면 라우터의 스트림 처리)가 응답을 만든다."""
     on_progress = track_extract(job_id, progress) if progress else (lambda ev: record_extract(job_id, ev))
     try:
-        res = store_upload(cfg, data, name, kind,
-                           extract.extract(data, kind, ai, cfg, image_ocr=image_ocr, on_progress=on_progress), image_ocr)
+        extracted = execution.compute("extract", cfg, ai, (data, kind, image_ocr), on_progress)
+        execution.check()
+        res = store_upload(cfg, data, name, kind, extracted, image_ocr)
     except AppError as e:
         jobstore.fail_job(job_id, e.payload()["error"])
         raise
@@ -132,3 +151,40 @@ def remove_files(cfg: dict, doc: dict) -> None:
             f.unlink(missing_ok=True)
         except OSError as e:
             log.warning("delete: 파일 삭제 실패 %s (%s)", f, e)
+
+
+def recover_upload_files(cfg: dict) -> None:
+    """미완료 기록이 있는 파일만 정리한다. 기존 사용자 파일은 추측해서 지우지 않는다."""
+    folder = upload_dir(cfg)
+    if not folder.exists():
+        return
+    stored_paths = {str(Path(p).resolve()) for p in db.upload_paths()}
+    for marker in folder.glob("*.pending.json"):
+        if not re.fullmatch(r"[0-9a-f]{32}\.pending\.json", marker.name):
+            continue
+        try:
+            names = json.loads(marker.read_text(encoding="utf-8"))
+            stem = marker.name[:32]
+            if (not isinstance(names, list) or not names or
+                    any(not isinstance(n, str) or Path(n).name != n or Path(n).stem != stem for n in names)):
+                log.warning("잘못된 업로드 복구 기록: %s", marker)
+                continue
+            paths = [folder / name for name in names]
+            if not any(str(path.resolve()) in stored_paths for path in paths):
+                for path in paths:
+                    path.unlink(missing_ok=True)
+            marker.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            log.exception("업로드 복구 실패: %s", marker)
+
+
+def delete_result(doc_id: int, mode: str | None, cfg: dict) -> dict | None:
+    with jobstore.document_mutation():
+        jobstore.ensure_document_idle(doc_id)
+        try:
+            doc = db.delete_result(doc_id, mode)
+        except KeyError as exc:
+            raise NotFound(str(exc)) from exc
+        if doc is not None:
+            remove_files(cfg, doc)
+        return doc

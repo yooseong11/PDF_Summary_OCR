@@ -7,7 +7,7 @@ from .. import db
 from ..deps import get_ai, get_cfg
 from ..errors import AppError
 from ..schemas import ReindexResponse, SimilarItem, SimilarResponse
-from ..services import search
+from ..services import jobs, search
 
 router = APIRouter(prefix="/api/search", tags=["search"])
 
@@ -18,7 +18,7 @@ def similar(q: str | None = None, document_id: int | None = None,
             ai=Depends(get_ai), cfg: dict = Depends(get_cfg)):
     if not (q and q.strip()) and document_id is None:
         raise AppError("q 또는 document_id 필요", message="검색할 문장을 입력해 주세요.")
-    ranked, indexed = search.similar(ai, cfg, q=q, document_id=document_id, top_k=top_k)
+    ranked, indexed = jobs.run_exclusive(lambda: search.similar(ai, cfg, q=q, document_id=document_id, top_k=top_k))
     ids = [d for d, _ in ranked]
     docs, kws = db.documents_by_ids(ids), db.keywords_for(ids)
     items = [SimilarItem(document_id=d, file_name=docs[d]["file_name"], created_at=docs[d]["created_at"],
@@ -32,4 +32,4 @@ def similar(q: str | None = None, document_id: int | None = None,
 @router.post("/reindex", response_model=ReindexResponse,
              summary="다시 색인 — document_id 가 있으면 그 문서만, 없으면 색인이 없는 요약된 문서 모두 (하나가 실패해도 계속)")
 def reindex(document_id: int | None = None, ai=Depends(get_ai), cfg: dict = Depends(get_cfg)):
-    return search.reindex(ai, cfg, document_id)
+    return jobs.run_exclusive(lambda: search.reindex(ai, cfg, document_id))
