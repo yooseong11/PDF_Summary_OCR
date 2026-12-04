@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from app.routers import documents
+from app.services import documents
 
 
 @pytest.mark.parametrize("converted", [None, b"preview"])
@@ -14,7 +14,7 @@ def test_database_failure_removes_upload_files(tmp_path, monkeypatch, converted)
     monkeypatch.setattr(documents.db, "create_document", fail)
     cfg = {"storage": {"data_dir": str(tmp_path)}}
     with pytest.raises(RuntimeError, match="database unavailable"):
-        documents._store_upload(cfg, b"original", "report.docx", "office",
+        documents.store_upload(cfg, b"original", "report.docx", "office",
                                 ([], None, 0.1, converted), None)
     assert list((tmp_path / "uploads").iterdir()) == []
 
@@ -31,6 +31,6 @@ def test_partial_preview_write_failure_removes_both_files(tmp_path, monkeypatch)
     monkeypatch.setattr(Path, "write_bytes", fail_preview)
     cfg = {"storage": {"data_dir": str(tmp_path)}}
     with pytest.raises(OSError, match="disk full"):
-        documents._store_upload(cfg, b"original", "report.docx", "office",
+        documents.store_upload(cfg, b"original", "report.docx", "office",
                                 ([], None, 0.1, b"preview"), None)
     assert list((tmp_path / "uploads").iterdir()) == []

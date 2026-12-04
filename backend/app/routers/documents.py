@@ -6,7 +6,6 @@ import logging
 import mimetypes
 import queue
 import threading
-import uuid
 from pathlib import Path
 from urllib.parse import quote
 
@@ -17,7 +16,8 @@ from .. import config, db
 from ..errors import AppError, InternalError, NotFound, SummaryNotReady
 from ..schemas import (DeleteResponse, DocumentDetail, ListItem, ListResponse, SummaryMode, SummaryRequest,
                        SummaryResponse, UploadResponse)
-from ..services import export, extract, hwp, office, pipeline, search
+from ..services import documents as docs
+from ..services import export, extract, pipeline, search
 from ..services import jobs as jobstore
 from ..services.ai import normalize_llm
 
@@ -37,55 +37,6 @@ def _doc_or_404(doc_id: int) -> dict:
 
 
 # ------------------------------------------------------------------ IF-01
-def _store_upload(cfg: dict, data: bytes, name: str, kind: str, ex: extract.Extracted, image_ocr) -> UploadResponse:
-    """추출 결과를 저장하고 IF-01 응답을 만든다 (일반·스트리밍 공용)."""
-    pages, ocr_model, took, converted = ex
-    up_dir = config.resolve(cfg.get("storage", {}).get("data_dir", "data")) / "uploads"
-    up_dir.mkdir(parents=True, exist_ok=True)
-    stored = up_dir / f"{uuid.uuid4().hex}{Path(name).suffix.lower()}"
-    paths = [stored]
-    if converted is not None:
-        paths.append(extract.preview_path(stored, kind))
-    try:
-        stored.write_bytes(data)                              # 원본은 항상 그대로 보관
-        if converted is not None:                            # HWP·Office 미리보기 PDF
-            paths[1].write_bytes(converted)
-        doc_id = db.create_document(name, stored, len(data), kind, pages, ocr_model, round(took, 2))
-    except Exception:
-        for path in paths:
-            try:
-                path.unlink(missing_ok=True)
-            except OSError:
-                log.exception("failed to clean up upload file %s", path)
-        raise
-    ocr_pages = [p["page_no"] for p in pages if p["source"] == "ocr" or p.get("ocr_regions")]
-    log.info("upload document=%s file=%r pages=%d ocr_pages=%s image_ocr=%s extract=%.2fs",
-             doc_id, name, len(pages), ocr_pages, image_ocr, took)
-    return UploadResponse(document_id=doc_id, file_name=name, page_count=len(pages), ocr_used=bool(ocr_pages),
-                          ocr_pages=ocr_pages, extract_s=round(took, 2))
-
-
-def _record_extract(job_id: str, ev) -> None:
-    """추출 진행 1건을 작업 레지스트리에 기록한다 (알약용)."""
-    try:
-        if isinstance(ev, dict):
-            jobstore.update_progress(job_id, {"stage": "extracting", "step": ev.get("step"),
-                                              "page": ev.get("page"), "pages": ev.get("pages")})
-    except Exception as e:                      # 진행 기록 실패가 추출을 막지 않게 — 대신 로그는 남긴다
-        log.warning("extract progress record failed job=%s: %s", job_id, e)
-
-
-def _track_extract(job_id: str | None, on_progress):
-    """추출 진행 알림을 작업 레지스트리에도 기록하고 원래 곳으로 전달한다."""
-    if job_id is None or on_progress is None:
-        return on_progress
-
-    def _wrapped(ev):
-        _record_extract(job_id, ev)
-        return on_progress(ev)
-    return _wrapped
-
-
 def _stream_events(what: str, work):
     """진행 NDJSON 줄 생성기: {"page", "pages", "step"} … 마지막 줄 {"done": true, "result" | "error"}.
     work(on_progress) 는 별도 스레드에서 돌리고 (결과 모델을 돌려줌), 진행 알림을 큐로 받아 한 줄씩 내보낸다."""
@@ -123,20 +74,8 @@ def upload(request: Request, file: UploadFile = File(...),
     ai = _ai(request)
 
     def work(progress=None) -> UploadResponse:
-        """추출 → 저장. 진행은 작업 레지스트리(알약)에 기록하고, 스트리밍이면 화면에도 보낸다.
-        끝나면 작업에 문서를 연결하고, 실패하면 작업을 실패로 표시한다 (다음 업로드의 추출 차례가 풀리도록)."""
-        on_progress = _track_extract(tracked_id, progress) if progress else (lambda ev: _record_extract(tracked_id, ev))
-        try:
-            res = _store_upload(cfg, data, name, kind,
-                                extract.extract(data, kind, ai, cfg, image_ocr=image_ocr, on_progress=on_progress), image_ocr)
-        except AppError as e:
-            jobstore.fail_job(tracked_id, e.payload()["error"])
-            raise
-        except Exception as e:                                 # 공용 500 핸들러(스트리밍이면 _stream_events)가 로그·응답 처리
-            jobstore.fail_job(tracked_id, InternalError(str(e)).payload()["error"])
-            raise
-        jobstore.link_document(tracked_id, res.document_id, res.file_name)
-        return res
+        """추출 → 저장 → 작업 상태 전이는 서비스가 한다. 실패는 공용 500 핸들러(스트리밍이면 _stream_events)가 처리."""
+        return UploadResponse(**docs.run_upload(tracked_id, cfg, data, name, kind, ai, image_ocr, progress))
 
     if stream:
         return StreamingResponse(_stream_events(f"upload {name!r}", work), media_type="application/x-ndjson")
@@ -202,17 +141,10 @@ def detail(doc_id: int, mode: SummaryMode | None = Query(None, description="볼 
 @router.get("/{doc_id}/file", summary="미리보기용 파일 (PDF·이미지는 원본, HWP·Office 는 변환 PDF)")
 def original(doc_id: int):
     d = _doc_or_404(doc_id)
-    path = Path(d["stored_path"])
     if d["file_type"] in ("hwp", "office"):
-        conv = hwp.to_pdf if d["file_type"] == "hwp" else office.to_pdf
-        pdf = extract.preview_path(path, d["file_type"])
-        if not pdf.exists():                                  # 사이드카가 없으면(예: 수동 삭제) 지금 변환해 저장
-            if not path.exists():
-                raise NotFound("원본 파일이 없음")
-            pdf.write_bytes(conv(path.read_bytes(), path.suffix, config.get())[0])
+        pdf = docs.ensure_preview_pdf(d, config.get())        # 사이드카가 없으면 지금 변환해 저장
         return FileResponse(pdf, media_type="application/pdf", filename=f"{Path(d['file_name']).stem}.pdf")
-    if not path.exists():
-        raise NotFound("원본 파일이 없음")
+    path = docs.original_file(d)
     media = mimetypes.guess_type(d["file_name"])[0] or "application/octet-stream"
     return FileResponse(path, media_type=media, filename=d["file_name"])
 
@@ -243,22 +175,6 @@ def delete(doc_id: int, mode: SummaryMode | None = Query(None, description="지�
     except KeyError as e:
         raise NotFound(str(e)) from e
     if doc is not None:                                        # 문서까지 지웠으면 디스크의 원본·변환 PDF 도 정리 (용량)
-        _remove_files(doc)
+        docs.remove_files(config.get(), doc)
     log.info("delete document=%s mode=%s document_deleted=%s", doc_id, mode, doc is not None)
     return DeleteResponse(document_id=doc_id, mode=mode, document_deleted=doc is not None)
-
-
-def _remove_files(doc: dict) -> None:
-    """업로드 폴더 안의 원본과 변환 PDF 사이드카만 지운다 (DB 경로가 폴더 밖을 가리키면 손대지 않음). 실패해도 삭제는 성공으로."""
-    up_dir = (config.resolve(config.get().get("storage", {}).get("data_dir", "data")) / "uploads").resolve()
-    stored = Path(doc["stored_path"])
-    targets = {stored, extract.preview_path(stored, doc["file_type"])}
-    for f in targets:
-        try:
-            f = f.resolve()
-            if f.parent != up_dir:
-                log.warning("delete: 업로드 폴더 밖 파일은 지우지 않음 %s", f)
-                continue
-            f.unlink(missing_ok=True)
-        except OSError as e:
-            log.warning("delete: 파일 삭제 실패 %s (%s)", f, e)
