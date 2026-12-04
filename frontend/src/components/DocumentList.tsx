@@ -1,4 +1,4 @@
-// SCR-05 문서 목록: 검색 아일랜드(헤더) + 페이지네이션 아일랜드 + 표. 데이터·삭제는 App이 내려준다
+// SCR-05 문서 목록: 검색 아일랜드(헤더) + 표 + 페이지네이션 아일랜드(하단). 데이터·삭제는 App이 내려준다
 // v0.22: 행 = 요약 결과(문서 × 요약 방식). 기본·구간별 결과가 따로 남고, 결과마다 삭제 (마지막 결과면 업로드 파일까지)
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { JobInfo, SummaryMode } from '../api/types'
@@ -75,29 +75,6 @@ export function DocumentList({ rows, mode, page, pages, total, loading, error, n
 
   return (
     <>
-      {mode === 'keyword' && pages > 1 && (
-        <div className="pager-island">
-          <button type="button" className="pager-nav" disabled={page <= 1}
-            onClick={() => onPage(page - 1)} aria-label="이전 페이지">‹</button>
-          <div className="pager-pages" ref={pagesRef}>
-            <span className="pager-thumb" aria-hidden="true"
-              style={pagerThumb.width > 0 ? { left: pagerThumb.left, width: pagerThumb.width } : { opacity: 0 }} />
-            {window5.map((n, i) => (
-              <Fragment key={n}>
-                {i > 0 && n - window5[i - 1] > 1 && <span className="pager-ellipsis">…</span>}
-                <button
-                  type="button"
-                  ref={(el) => { if (el) pageBtnRefs.current.set(n, el); else pageBtnRefs.current.delete(n) }}
-                  className={n === page ? 'active' : ''}
-                  aria-current={n === page ? 'page' : undefined}
-                  onClick={() => onPage(n)}>{n}</button>
-              </Fragment>
-            ))}
-          </div>
-          <button type="button" className="pager-nav" disabled={page >= pages}
-            onClick={() => onPage(page + 1)} aria-label="다음 페이지">›</button>
-        </div>
-      )}
       <section className="card list-card">
 
       <table className="doc-table">
@@ -209,6 +186,29 @@ export function DocumentList({ rows, mode, page, pages, total, loading, error, n
       {error && <div className="err center">{error}</div>}
       {note && <div className="muted small center">{note}</div>}
       </section>
+      {mode === 'keyword' && pages > 1 && (
+        <div className="pager-island">
+          <button type="button" className="pager-nav" disabled={page <= 1}
+            onClick={() => onPage(page - 1)} aria-label="이전 페이지">‹</button>
+          <div className="pager-pages" ref={pagesRef}>
+            <span className="pager-thumb" aria-hidden="true"
+              style={pagerThumb.width > 0 ? { left: pagerThumb.left, width: pagerThumb.width } : { opacity: 0 }} />
+            {window5.map((n, i) => (
+              <Fragment key={n}>
+                {i > 0 && n - window5[i - 1] > 1 && <span className="pager-ellipsis">…</span>}
+                <button
+                  type="button"
+                  ref={(el) => { if (el) pageBtnRefs.current.set(n, el); else pageBtnRefs.current.delete(n) }}
+                  className={n === page ? 'active' : ''}
+                  aria-current={n === page ? 'page' : undefined}
+                  onClick={() => onPage(n)}>{n}</button>
+              </Fragment>
+            ))}
+          </div>
+          <button type="button" className="pager-nav" disabled={page >= pages}
+            onClick={() => onPage(page + 1)} aria-label="다음 페이지">›</button>
+        </div>
+      )}
     </>
   )
 }

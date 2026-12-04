@@ -9,6 +9,7 @@
   --accent-weak: #e8f0fd;
   --danger: #d1453b;
   --radius: 10px;
+  --card-min-h: calc(100vh - 160px);   /* 헤더 80 + 본문 하단 여백 24 + 푸터 약 52 — 요약하기·문서 목록 카드가 같은 높이 틀을 쓴다 */
   font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -20,7 +21,11 @@ html { scrollbar-gutter: stable; }   /* 페이지마다 스크롤바 유무가 �
 body { margin: 0; min-width: 1024px; }
 button { font: inherit; }
 
-.app { margin: 0 auto; padding: 0 clamp(12px, 1.5vw, 28px) 40px; }   /* 최대 폭 제한 없음 — 큰 모니터도 가로를 다 씀 */
+.app { margin: 0 auto; padding: 0 clamp(12px, 1.5vw, 28px); /* 최대 폭 제한 없음 — 큰 모니터도 가로를 다 씀 */ min-height: 100vh; display: flex; flex-direction: column; }
+.app-main { flex: 1; padding-bottom: 24px; }   /* 내용이 짧아도 푸터는 화면 하단에 */
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 18px;
+  border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.footer .brand-ko { font-size: 12px; }
 
 /* 헤더 */
 .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 10px; min-height: 80px; }   /* 알약 유무와 무관하게 높이 고정 — 페이지 이동 시 헤더가 흔들리지 않게 */
@@ -79,7 +84,7 @@ button { font: inherit; }
 .btn.current { background: var(--accent-weak); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
 /* SCR-01 진입점: 화면을 채우는 큰 놓기 영역. 파일이 붙어도 크기 유지하고 아래에 잇는다 */
-.upload-card { width: 100%; min-height: calc(100vh - 140px); display: flex; flex-direction: column;
+.upload-card { width: 100%; min-height: var(--card-min-h); display: flex; flex-direction: column;
   padding: 14px 16px; transition: min-height .38s cubic-bezier(.4, 0, .2, 1), padding .35s ease, border-color .15s, background .15s; }
 .upload-card.drag { border: 2px dashed var(--accent); background: var(--accent-weak); padding: 13px 15px; }
 .upload-card.compact { min-height: 0; padding: 0; background: transparent; border-color: transparent; }
@@ -324,7 +329,7 @@ mark.flash, .page-text.flash { box-shadow: 0 0 0 3px #ffb020 !important; border-
 .search-island .seg { flex: none; }
 /* .btn(뒤에 정의됨)보다 우선하도록 스코프로 명시 — 알약 시작 버튼과 동일한 둥근 엣지 */
 .search-island .island-btn { flex: none; padding: 9px 24px; font-size: 14px; font-weight: 700; border-radius: 99px; }
-.list-card { padding: 16px; animation: rise .45s cubic-bezier(.2, .7, .3, 1) both; }
+.list-card { padding: 16px; min-height: var(--card-min-h); animation: rise .45s cubic-bezier(.2, .7, .3, 1) both; }
 .doc-table { width: 100%; border-collapse: collapse; }
 .doc-table th { text-align: left; font-weight: 600; background: #f3f5f8; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .doc-table td { padding: 9px 10px; border-bottom: 1px solid #eef0f3; }
@@ -413,7 +418,7 @@ mark.flash, .page-text.flash { box-shadow: 0 0 0 3px #ffb020 !important; border-
 .empty-box { margin-top: 14px; padding: 26px; text-align: center; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); }
 /* 아일랜드와 목록 사이 다이나믹 페이지네이션: 활성 번호를 따라 미끄러지는 인디케이터 */
 .pager-island { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: 100%;
-  margin: 0 auto 12px; background: #fff; border: 1px solid var(--line); border-radius: 99px; padding: 5px 8px;
+  margin: 14px auto 0; background: #fff; border: 1px solid var(--line); border-radius: 99px; padding: 5px 8px;
   box-shadow: 0 1px 6px rgba(16, 24, 40, .10); animation: pill-in .3s ease both; }
 .pager-nav { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent;
   color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer;
