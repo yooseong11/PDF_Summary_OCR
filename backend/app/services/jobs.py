@@ -134,12 +134,12 @@ def _public(job: dict) -> dict:
 
 def create_upload_job(file_name: str, ai) -> dict:
     """IF-01 시작 시 등록 (문서 ID는 추출 완료 후 연결). 요약 모드는 시작하기 때 정해진다.
-    파이프라인에 뭐라도 있으면 waiting 으로 둔다 (실제 차례는 큐 순서가 정하고, 워커가 시작하면 uploading)."""
+    큐(_busy)에 일이 있으면 waiting 으로 둔다 (실제 차례도 같은 큐가 정하고, 워커가 시작하면 uploading).
+    대기 판정의 기준은 큐 하나뿐이다 — 작업 레코드 상태를 따로 훑지 않는다."""
     job_id = uuid.uuid4().hex[:12]
     now = time.time()
     with _job_lock:
-        blocked = _busy > 0 or any(j["status"] in ACTIVE for j in _jobs.values())
-        initial = "waiting" if blocked else "uploading"
+        initial = "waiting" if _busy > 0 else "uploading"
         job = {
             "job_id": job_id,
             "document_id": None,
