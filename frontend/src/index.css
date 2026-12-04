@@ -16,19 +16,18 @@
   line-height: 1.55;
 }
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }   /* 페이지마다 스크롤바 유무가 달라도 가로 위치 고정 */
 body { margin: 0; min-width: 1024px; }
 button { font: inherit; }
 
 .app { margin: 0 auto; padding: 0 clamp(12px, 1.5vw, 28px) 40px; }   /* 최대 폭 제한 없음 — 큰 모니터도 가로를 다 씀 */
 
 /* 헤더 */
-.header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0 14px; }
+.header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 10px; min-height: 80px; }   /* 알약 유무와 무관하게 높이 고정 — 페이지 이동 시 헤더가 흔들리지 않게 */
 .header h1 { flex: 1; min-width: 0; font-size: 20px; margin: 0; display: flex; align-items: center; gap: 10px; }
 .header .tabs { flex: 1; min-width: 0; justify-content: flex-end; }
 .header-center { flex: 1; min-width: 0; display: flex; justify-content: center; align-items: center; }
 .header-center .search-island { width: 100%; max-width: 640px; margin: 0; }
-/* 알약이 헤더에 있을 때는 헤더·내용 간격을 좁힘 */
-.header:has(.header-center) { padding: 14px 0 10px; }
 .upload-card.compact + .workspace { margin-top: 1px; }
 /* 시작 후 헤더 중앙 알약 바: 파일명 | 요약 방식 | 시작하기 + 별도 변경 버튼 */
 .compact-wrap { position: relative; display: flex; align-items: center; max-width: 100%; animation: pill-in .3s ease both; }
