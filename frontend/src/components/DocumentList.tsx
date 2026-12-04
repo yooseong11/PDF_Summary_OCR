@@ -86,7 +86,7 @@ export function DocumentList({ rows, mode, page, pages, total, loading, error, n
             <th>대표 키워드</th><th className="num">유사도</th>
           </tr>
         </thead>
-        <tbody key={`${mode}:${page}:${total}`} className="rows-in">
+        <tbody key={`${mode}:${page}:${total}`}>
           {items.map((it, index) => {
             if (it.kind === 'job') {
               const j = it.job
