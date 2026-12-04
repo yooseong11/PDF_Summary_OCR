@@ -3,8 +3,8 @@
 - POST /api/jobs: 추출까지 끝난 작업을 요약 큐에 이어붙이고 즉시 반환 (없으면 새로 등록)
 - GET /api/jobs: 대기중·실행중 우선 + 최근 완료/실패 (디버그·확인용)
 - GET /api/jobs/{job_id}: 단건 조회
-- WS /api/ws/jobs: 상태 브로드캐스트 (0.5초 간격·변경 시 전송, `watch: all`/`subscribe_doc`).
-  헤더 알약·이어보기·완료 대기는 전부 이 WS로 받는다 (폴링 없음).
+- WS /api/ws/jobs: 상태 브로드캐스트 (작업 상태가 바뀔 때 전송, `watch: all`/`subscribe_doc`).
+  서버는 변화가 없으면 아무것도 만들지 않는다 (jobs.subscribe 알림을 기다림). 화면은 WS 가 조용하면 HTTP 폴링으로 메꾼다.
   업로드도 작업이다: IF-01 시작 시 uploading 으로 등록 → 추출 진행률 기록 → 완료 시 문서 연결(extracted).
 """
 from __future__ import annotations
@@ -22,6 +22,9 @@ from ..services.ai import normalize_llm
 
 router = APIRouter(tags=["jobs"])
 log = logging.getLogger("pdfbrief.jobs")
+
+WS_COALESCE_S = 0.1          # 알림이 몰아칠 때(생성 중 글자 조각) 묶어서 한 번만 보내는 간격
+WS_IDLE_S = 30.0             # 알림이 없어도 이 간격으로 한 번 깨어나 확인 (보내는 건 바뀌었을 때만)
 
 
 @router.post("/api/jobs", response_model=JobInfo, summary="요약 작업 등록 (비동기)")
@@ -104,16 +107,19 @@ async def jobs_ws(ws: WebSocket):
                     subs_docs = {int(x) for x in msg["subscribe_doc"] if str(x).lstrip("-").isdigit()}
                 if msg.get("watch") == "all":
                     subs_jobs, subs_docs = None, None
+                changed.set()                                  # 필터가 바뀌었을 수 있으니 바로 다시 계산
         except WebSocketDisconnect:
             pass
         except Exception:
             log.warning("jobs websocket receive failed", exc_info=True)    # 구독 메시지 처리 오류 — 연결은 끊고 로그를 남긴다
 
+    loop = asyncio.get_running_loop()
+    changed = asyncio.Event()
+    unsubscribe = jobstore.subscribe(lambda: loop.call_soon_threadsafe(changed.set))   # 워커 스레드에서 불림
     recv = asyncio.create_task(recv_loop())
     try:
         while True:
-            if recv.done():
-                break
+            changed.clear()                                   # 비운 뒤에 스냅샷을 만든다 — 그 사이 온 변경을 놓치지 않게
             items, active = jobstore.list_jobs()
             if subs_jobs is not None or subs_docs is not None:
                 items = [j for j in items
@@ -127,8 +133,16 @@ async def jobs_ws(ws: WebSocket):
                 except Exception:
                     break
                 last = payload
-            await asyncio.sleep(0.5)
+            if recv.done():
+                break
+            waiter = asyncio.create_task(changed.wait())
+            await asyncio.wait({waiter, recv}, timeout=WS_IDLE_S, return_when=asyncio.FIRST_COMPLETED)
+            waiter.cancel()                                   # 끊기면 recv 가 끝나 같이 깨어난다
+            if recv.done():
+                break
+            await asyncio.sleep(WS_COALESCE_S)
     finally:
+        unsubscribe()
         if not recv.done():
             recv.cancel()
         try:

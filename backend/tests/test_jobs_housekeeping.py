@@ -171,3 +171,35 @@ def test_removed_names_are_gone():
     for name in ("_rev", "_bump", "revision", "_worker_started", "claim_extract_turn", "claim_summary_turn",
                  "acquire_pipeline", "release_pipeline", "wait_acquire_pipeline", "_external_active", "_order_key"):
         assert not hasattr(jobstore, name), f"jobs.{name} 는 쓰이지 않아 지웠다"
+
+
+# ------------------------------------------------------------------ 변경 알림 (WS 가 구독)
+def test_listeners_are_notified_on_every_visible_change():
+    calls = []
+    unsub = jobstore.subscribe(lambda: calls.append(1))
+    job = jobstore.create_upload_job("a.pdf", ai=None)
+    n = len(calls)
+    assert n >= 1                                                             # 등록
+    jobstore.update_progress(job["job_id"], {"stage": "extracting", "step": "convert"})
+    assert len(calls) > n                                                     # 진행 기록
+    n = len(calls)
+    jobstore.fail_job(job["job_id"], {"code": "X"})
+    assert len(calls) > n                                                     # 상태 전이
+    n = len(calls)
+    jobstore._progress_cb("없는작업")({"step": "final", "delta": "a"})
+    assert len(calls) == n                                                    # 바뀐 게 없으면 알리지 않음
+    unsub()
+    jobstore.update_progress(job["job_id"], {"stage": "x"})
+    assert len(calls) == n                                                    # 구독 해제 뒤에는 안 불림
+
+
+def test_listener_error_does_not_break_job_processing():
+    def boom():
+        raise RuntimeError("구독자 오류")
+    unsub = jobstore.subscribe(boom)
+    try:
+        job = jobstore.create_upload_job("a.pdf", ai=None)                    # 예외가 밖으로 나오지 않는다
+        jobstore.update_progress(job["job_id"], {"stage": "extracting"})
+        assert jobstore.get_job(job["job_id"])["status"] == "extracting"
+    finally:
+        unsub()

@@ -297,3 +297,33 @@ def test_concurrent_uploads_and_summary_run_one_at_a_time(client, digital_pdf, m
     assert _wait_done(client, job_id)["status"] == "done"
     assert peak[0] == 1, f"겹쳐 실행됨: {order}"
     assert sorted(order) == ["summary+", "upload+", "upload+"]
+
+
+def test_ws_pushes_on_change_and_stays_idle_otherwise(client, monkeypatch):
+    """WS 는 변화가 있을 때만 보낸다: 가만히 있으면 서버가 스냅샷을 만들지 않고, 작업이 생기면 바로 온다."""
+    import json as _json
+    import threading
+    from app.services import jobs as jobstore
+    calls = [0]
+    real = jobstore.list_jobs
+
+    def counting(*a, **k):
+        calls[0] += 1
+        return real(*a, **k)
+    monkeypatch.setattr(jobstore, "list_jobs", counting)
+    with client.websocket_connect("/api/ws/jobs") as ws:
+        _json.loads(ws.receive_text())                       # 연결 직후 현재 스냅샷
+        ws.send_text('{"watch": "all"}')
+        time.sleep(0.6)                                      # watch 로 한 번 다시 계산한 것까지 가라앉힘
+        base = calls[0]
+        time.sleep(1.5)                                      # 예전 방식이면 0.5초마다 3번쯤 계산했다
+        assert calls[0] == base, f"변화가 없는데 스냅샷을 만듦: {calls[0] - base}번"
+        got = []
+        t = threading.Thread(target=lambda: got.append(_json.loads(ws.receive_text())))
+        t.start()
+        t0 = time.time()
+        jobstore.create_upload_job("pushed.pdf", ai=None)
+        t.join(5)
+        assert got and any(j["file_name"] == "pushed.pdf" for j in got[0]["jobs"]), "변경이 전송되지 않음"
+        assert time.time() - t0 < 1.0, "알림 후 1초 안에 와야 함"
+    jobstore.reset()

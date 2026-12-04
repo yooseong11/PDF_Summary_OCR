@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
-import { waitForJob, waitForJobLink } from './useJobs'
+import { waitForJob, waitForJobLink, wsUrl } from './useJobs'
 import type { JobInfo } from '../api/types'
 
 vi.mock('../api/client', async (importOriginal) => ({
@@ -31,9 +31,24 @@ const job = (over: Partial<JobInfo> = {}): JobInfo => ({
 })
 
 describe('useJobs channel (WS 일원화)', () => {
-  afterEach(() => { vi.unstubAllGlobals(); FakeSocket.last = null })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); FakeSocket.last = null })
+
+  it('WS 주소는 화면과 같은 출처 (프록시 경유, 백엔드 포트 고정 없음)', () => {
+    vi.stubGlobal('location', { protocol: 'http:', host: 'localhost:3000' })
+    expect(wsUrl()).toBe('ws://localhost:3000/api/ws/jobs')
+    vi.stubGlobal('location', { protocol: 'https:', host: 'pc.local:3443' })
+    expect(wsUrl()).toBe('wss://pc.local:3443/api/ws/jobs')
+  })
+
+  it('VITE_WS_URL 이 있으면 그 주소, 화면 위치를 모르면 null', () => {
+    vi.stubEnv('VITE_WS_URL', 'ws://127.0.0.1:8000/api/ws/jobs')
+    expect(wsUrl()).toBe('ws://127.0.0.1:8000/api/ws/jobs')
+    vi.stubEnv('VITE_WS_URL', '')
+    expect(wsUrl()).toBeNull()                       // node 테스트 환경: location 없음
+  })
 
   it('스냅샷의 done 으로 완료 대기가 풀린다', async () => {
+    vi.stubGlobal('location', { protocol: 'http:', host: 'localhost:3000' })
     vi.stubGlobal('WebSocket', FakeSocket as unknown as typeof WebSocket)
     const p = waitForJob('w1', 2000)
     const s = FakeSocket.last

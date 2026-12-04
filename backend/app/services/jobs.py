@@ -43,6 +43,30 @@ _jobs: dict[str, dict] = {}
 _pending: queue.Queue = queue.Queue()   # _Task, 들어온 순서대로 처리
 _worker: threading.Thread | None = None
 _busy = 0                               # 큐에 있거나 실행중인 일의 수 (레코드 없는 동기 호출 포함)
+_listeners: set[Callable[[], None]] = set()   # 작업 상태가 바뀔 때 부르는 곳 (WS 가 구독, 스레드 안전해야 함)
+
+
+def subscribe(cb: Callable[[], None]) -> Callable[[], None]:
+    """작업 상태가 바뀔 때마다 cb() 를 부른다 (어느 스레드에서든 불릴 수 있으니 가볍고 스레드 안전하게).
+    돌려주는 함수로 구독을 푼다."""
+    with _job_lock:
+        _listeners.add(cb)
+
+    def unsubscribe() -> None:
+        with _job_lock:
+            _listeners.discard(cb)
+    return unsubscribe
+
+
+def _notify() -> None:
+    """(락 밖에서) 구독자에게 '바뀌었다'만 알린다. 구독자 오류가 작업 처리를 막지 않게 로그만 남긴다."""
+    with _job_lock:
+        cbs = list(_listeners)
+    for cb in cbs:
+        try:
+            cb()
+        except Exception:
+            log.warning("job listener failed", exc_info=True)
 
 
 def reset() -> None:
@@ -56,6 +80,7 @@ def reset() -> None:
             _pending.get_nowait()
         except queue.Empty:
             break
+    _notify()
 
 
 def submit(fn: Callable[[], Any], job_id: str | None = None) -> Future:
@@ -95,6 +120,7 @@ def create_job(document_id: int, file_name: str, mode: str, llm: str, ai) -> dic
     }
     with _job_lock:
         _jobs[job_id] = job
+    _notify()
     submit(lambda: _run_job(job_id), job_id)
     return _public(job)
 
@@ -129,6 +155,7 @@ def create_upload_job(file_name: str, ai) -> dict:
             "ai": ai,
         }
         _jobs[job_id] = job
+    _notify()
     return _public(job)
 
 
@@ -141,6 +168,7 @@ def run_extract(job_id: str, fn: Callable[[], Any]) -> Any:
             if job and job["status"] == "waiting":
                 job["status"] = "uploading"
                 job["progress"] = {"stage": "uploading"}
+        _notify()
         return fn()
     return submit(body, job_id).result()
 
@@ -171,6 +199,7 @@ def update_progress(job_id: str, progress: dict) -> None:
         job["progress"] = progress
         if job["status"] == "uploading":
             job["status"] = "extracting"
+    _notify()
 
 
 def link_document(job_id: str, document_id: int, file_name: str) -> None:
@@ -237,6 +266,7 @@ def _set(job_id: str, **fields) -> None:
         job.update(fields)
         if job["status"] in FINISHED:
             _evict_finished()
+    _notify()
 
 
 # ------------------------------------------------------------------ 워커
@@ -258,6 +288,7 @@ def _progress_cb(job_id: str) -> Callable[[dict], None]:
                 draft = (job.get("progress") or {}).get("draft", "")
                 cur["draft"] = (draft + p["delta"])[-DRAFT_MAX:] if "delta" in p else ""
             job["progress"] = cur
+        _notify()
     return _cb
 
 

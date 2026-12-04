@@ -1,5 +1,5 @@
-// 요약 작업 실시간 상태. 폴링(2초)이 뼈대, WS는 가속.
-// 이유: 일부 브라우저에서 WS가 안 붙으면 완료 대기가 영원히 풀리지 않는다.
+// 요약 작업 실시간 상태. 폴링(2초)이 뼈대, WS는 가속 (서버가 상태가 바뀔 때 밀어 준다).
+// 이유: WS가 안 붙는 환경(프록시·브라우저)에서는 완료 대기가 영원히 풀리지 않는다.
 // 폴링은 같은 서버 확정값을 주므로 기능이 멈추지 않고, WS가 되면 즉시 반영된다.
 import { useSyncExternalStore } from 'react'
 import { ApiError, api, toApiError } from '../api/client'
@@ -8,11 +8,15 @@ import type { JobInfo, JobListResponse } from '../api/types'
 
 export interface JobsSnapshot { jobs: JobInfo[]; totalActive: number; connected: boolean }
 
-function wsUrl(): string | null {
+/** WS 주소. 기본은 화면과 같은 출처(/api/ws/jobs) — Vite 프록시(ws: true)가 백엔드로 전달하므로 백엔드 포트와 무관하다.
+ *  프록시를 거치지 않고 직접 붙여야 하면 VITE_WS_URL 로 덮어쓴다 (예: ws://127.0.0.1:8000/api/ws/jobs). */
+export function wsUrl(): string | null {
   try {
-    if (typeof location === 'undefined') return 'ws://127.0.0.1:8000/api/ws/jobs'
+    const override = import.meta.env.VITE_WS_URL as string | undefined
+    if (override) return override
+    if (typeof location === 'undefined') return null
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    return `${proto}//${location.hostname}:8000/api/ws/jobs`
+    return `${proto}//${location.host}/api/ws/jobs`
   } catch {
     return null
   }
