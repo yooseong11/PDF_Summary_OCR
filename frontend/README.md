@@ -17,3 +17,5 @@ Vite 개발·미리보기 서버는 상세 URL 직접 접속을 지원한다. �
 검증: `npm run build`, `npm run lint`, `npm test`. API를 대체하는 브라우저 회귀 검사는 개발 서버 실행 후 `node e2e/missing-file.mjs`로 수행한다.
 
 문서 검색·목록·삭제·재색인·자동 갱신은 `useDocuments`가 담당한다. `DocumentsProvider`는 헤더 검색창과 목록 페이지에 같은 상태를 제공하며 화면 이동 시에도 유지된다. 검색 조건은 URL에 저장하지 않는다.
+
+`/`는 UploadPage, 저장 문서 주소는 DocumentPage가 담당한다. 공통 원문·진행·결과 UI는 DocumentWorkspace에 두며, 저장 문서 조회는 useDocument가 수행한다. 업로드·이어보기와 연결되는 작업 상태는 기존 AppProvider에서 유지한다.

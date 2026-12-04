@@ -1,34 +1,23 @@
-import { KeywordView } from '../components/KeywordView'
-import { PdfPreview } from '../components/PdfPreview'
-import { ErrorState, Processing } from '../components/Processing'
-import { Splitter } from '../components/Splitter'
-import { SummaryView } from '../components/SummaryView'
+import { KeywordView } from './KeywordView'
+import { PdfPreview } from './PdfPreview'
+import { ErrorState, Processing } from './Processing'
+import { Splitter } from './Splitter'
+import { SummaryView } from './SummaryView'
 import { blockId } from '../lib/blocks'
-import { UploadCard } from '../components/UploadCard'
-import { NotFoundPage } from './NotFoundPage'
 import { usePreviewLayout } from '../hooks/usePreviewLayout'
 import { useAppContext } from '../context/AppContext'
 
-export function SummaryPage() {
+export function DocumentWorkspace() {
   const {
-    route, extractKind, summaryProgress, allowed, blockNavigation, blockedReason,
-    busy, canSubmit, chooseFile, chooseSummaryMode, converted, docId,
-    file, followedWaiting, goHome, hoveredBlock, job, jobNote,
-    linkedDoc, maxMb, openSaved, previewFile, previewRequest, queueNote,
+     extractKind, summaryProgress,  blockNavigation, 
+       converted, 
+     followedWaiting, goHome, hoveredBlock, job, jobNote,
+    linkedDoc,   previewFile, previewRequest, queueNote,
     result, resultTab, run, savedLoading, setBlockNavigation, setHoveredBlock,
-    setPreview, setResultTab, showWorkspace, shownFileError, summaryDraft, summaryMode,
+    setPreview, setResultTab, showWorkspace,  summaryDraft, summaryMode,
   } = useAppContext()
   const { previewMin, autoPreviewW, changePreviewW, maxPreviewW, shownPreviewW, workspace } = usePreviewLayout(showWorkspace)
-  if (route.kind === 'missing') return <NotFoundPage />
-  return (
-        <>
-          <UploadCard {...{
-              file, fileError: shownFileError, accept: allowed, maxMb,
-              busy, canSubmit, submitBlockedReason: blockedReason,
-              onFile: chooseFile, onOpenSaved: openSaved, compact: showWorkspace,
-              summaryMode, onSummaryMode: chooseSummaryMode,
-              onSubmit: () => run(docId !== undefined && (job.stage === 'idle' || job.stage === 'error' || job.stage === 'done')),
-          }} />
+  return <>
           {showWorkspace && (
           <div className="workspace" ref={workspace} style={{ gridTemplateColumns: `${shownPreviewW}px 16px minmax(0, 1fr)` }}>
             <aside className="card preview-card">
@@ -68,6 +57,5 @@ export function SummaryPage() {
               )}
             </main>
           </div>)}
-        </>
-  )
+  </>
 }
