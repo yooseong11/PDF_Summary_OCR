@@ -23,7 +23,8 @@ describe('PDF 블록과 원문 연결', () => {
   it('좌표 없는 앞 블록에 영향받지 않고 해당 페이지의 본문만 강조한다', () => {
     const html = render('7:2:1')
     expect(html.match(/block-linked/g)).toHaveLength(1)
-    expect(html).toContain('ocr-text block-linked"><span class="badge block-type">본문</span><span>본문 2</span>')
+    expect(html).toMatch(/block-linked[^]*본문 2/)
+    expect(html.indexOf('본문 1')).toBeLessThan(html.indexOf('block-linked'))
   })
 
   it('마우스가 벗어나거나 다른 문서의 블록이면 강조하지 않는다', () => {

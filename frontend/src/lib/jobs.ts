@@ -66,7 +66,7 @@ export function jobsSnapshotDiff(prev: Map<string, string>, jobs: JobInfo[]): bo
 }
 
 /** 진행 단계 동사: 서버 작업 상태 그대로 */
-export function stageVerb(j: Pick<JobInfo, 'status' | 'progress'>): string {
+function stageVerb(j: Pick<JobInfo, 'status' | 'progress'>): string {
   if (j.status === 'queued' || j.status === 'waiting') return '대기중'
   if (j.status === 'uploading') return '업로드중'
   if (j.status === 'extracting') return '추출중'
@@ -113,12 +113,4 @@ export function stageDetail(j: Pick<JobInfo, 'status' | 'progress'>): string {
 export function jobBadge(j: JobInfo, queueIndex: number): string {
   if (j.status === 'queued' || j.status === 'waiting') return queueIndex > 0 ? `대기 ${queueIndex + 1}번째` : '대기중'
   return stageDetail(j)
-}
-
-/** WS 수신 항목에서 화면에 쓸 대기열만 추림 (활성 우선, 생성순) */
-export function visibleJobs(jobs: JobInfo[]): JobInfo[] {
-  const act = jobs.filter(isPillJob).sort((a, b) => a.created_at - b.created_at)
-  const done = jobs.filter((j) => !isPillJob(j) && (j.status === 'done' || j.status === 'failed'))
-    .sort((a, b) => (b.finished_at ?? 0) - (a.finished_at ?? 0)).slice(0, 5)
-  return [...act, ...done]
 }
