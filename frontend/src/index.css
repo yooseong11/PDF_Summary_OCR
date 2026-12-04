@@ -322,14 +322,19 @@ mark.flash, .page-text.flash { box-shadow: 0 0 0 3px var(--highlight) !important
 /* .btn(뒤에 정의됨)보다 우선하도록 스코프로 명시 — 알약 시작 버튼과 동일한 둥근 엣지 */
 .search-island .island-btn { flex: none; padding: var(--space-2) var(--space-6); font-size: var(--fs-base); font-weight: 700; border-radius: var(--radius-pill); }
 .list-card { padding: var(--space-4); min-height: var(--card-min-h); }
-.doc-table { width: 100%; border-collapse: collapse; }
+.doc-table { width: 100%; border-collapse: collapse; table-layout: fixed; }   /* 고정 레이아웃: 페이지마다 내용 길이가 달라도 열 너비가 출렁이지 않게 */
+.doc-table th:nth-child(2), .doc-table td:nth-child(2) { width: 190px; }
+.doc-table th:nth-child(3), .doc-table td:nth-child(3),
+.doc-table th:nth-child(4), .doc-table td:nth-child(4) { width: 130px; }
+.doc-table th:nth-child(5), .doc-table td:nth-child(5) { width: 22%; }
+.doc-table td.name, .doc-table td.muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-table th { text-align: left; font-weight: 600; background: var(--surface-hover); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
 .doc-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line-soft); }
 .doc-table tbody tr { cursor: pointer; }
 .doc-table tbody tr:hover { background: var(--accent-weak); }
-.doc-table .num { text-align: right; width: 80px; }
+.doc-table th.num, .doc-table td.num { text-align: right; width: 80px; }
 /* 이름 옆 삭제: 평소엔 숨고, 행 호버·포커스 때만 나타나는 휴지통 아이콘 */
-.name-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.name-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: 28px; }   /* 삭제 버튼(28px)이 없는 유사 검색 행도 같은 행 높이 */
 /* 유사 검색 색인 상태 (v0.26) */
 .index-tag { flex: none; font-size: var(--fs-xs); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); white-space: nowrap; cursor: help; }
 .index-tag.failed { background: var(--danger-bg); color: var(--danger); }
@@ -412,6 +417,7 @@ mark.flash, .page-text.flash { box-shadow: 0 0 0 3px var(--highlight) !important
 .pager-island { display: flex; align-items: center; gap: var(--space-1); width: fit-content; max-width: 100%;
   margin: var(--space-4) auto 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-2);
   box-shadow: var(--shadow-island); }
+.pager-placeholder { visibility: hidden; height: calc(30px + var(--space-2) + 2px); box-sizing: border-box; width: 0; }   /* 페이지네이션과 같은 높이 */
 .pager-nav { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent;
   color: var(--muted); font-size: var(--fs-lg); line-height: 1; cursor: pointer;
   display: flex; align-items: center; justify-content: center; transition: color var(--dur-fast) ease, background var(--dur-fast) ease; }

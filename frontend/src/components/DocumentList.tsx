@@ -186,6 +186,8 @@ export function DocumentList({ rows, mode, page, pages, total, loading, error, n
       {error && <div className="err center">{error}</div>}
       {note && <div className="muted small center">{note}</div>}
       </section>
+      {/* 유사 검색·1페이지뿐일 때도 같은 높이의 빈 자리를 남겨, 모드·페이지가 바뀌어도 카드 위치가 그대로 */}
+      {!(mode === 'keyword' && pages > 1) && <div className="pager-island pager-placeholder" aria-hidden="true" />}
       {mode === 'keyword' && pages > 1 && (
         <div className="pager-island">
           <button type="button" className="pager-nav" disabled={page <= 1}
