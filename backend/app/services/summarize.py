@@ -17,6 +17,7 @@ import time
 
 from ..errors import AIFailed
 from .ai import AIService
+from .textutil import squash
 
 from model_bench.text_blocks import strip_block_markers
 
@@ -143,14 +144,10 @@ def _clean(d: dict) -> dict:
             "keywords": kws}
 
 
-def _squash(t: str) -> str:
-    return re.sub(r"\s+", "", t).lower()
-
-
 def find_pages(word: str, pages: list[dict]) -> list[int]:
     """키워드가 나오는 페이지 번호 (공백·대소문자 무시, [종류] 표시는 제외)."""
-    w = _squash(word)
-    return [p["page_no"] for p in pages if w and w in _squash(strip_block_markers(p["text"]))]
+    w = squash(word)
+    return [p["page_no"] for p in pages if w and w in squash(strip_block_markers(p["text"]))]
 
 
 def split_chunks(pages: list[dict], size: int) -> list[tuple[str, str]]:

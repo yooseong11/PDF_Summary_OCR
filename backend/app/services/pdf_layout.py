@@ -28,6 +28,8 @@ import pymupdf
 
 from model_bench.routing import blocks_from_lines, is_title_line
 
+from . import geometry
+
 log = logging.getLogger("pdfbrief.pdf_layout")
 _TABLE_WORKER_TIMEOUT = 60
 
@@ -111,7 +113,7 @@ def _table_markdown(table, lines: list[tuple]) -> str | None:
                 cells.append("")
                 continue
             txt = " ".join(ln[4] for ln in lines
-                           if c[0] <= (ln[0] + ln[2]) / 2 <= c[2] and c[1] <= (ln[1] + ln[3]) / 2 <= c[3])
+                           if geometry.center_inside(ln, c))
             cells.append(txt.replace("|", "\\|"))
         rows.append(cells)
     if not rows:
@@ -131,8 +133,7 @@ def _table_markdown(table, lines: list[tuple]) -> str | None:
     if len(rows) < 2 or n < 2:
         return None
     # 칸 나누기가 어긋나 글자를 잃으면(병합 칸·여러 줄 칸 등) 표로 바꾸지 않는다 — 원문 보존이 우선
-    inside = [ln for ln in lines if table.bbox[0] <= (ln[0] + ln[2]) / 2 <= table.bbox[2]
-              and table.bbox[1] <= (ln[1] + ln[3]) / 2 <= table.bbox[3]]
+    inside = [ln for ln in lines if geometry.center_inside(ln, table.bbox)]
     want = sum(len(re.sub(r"\s", "", ln[4])) for ln in inside)
     got = sum(len(re.sub(r"\s", "", c)) for r in rows for c in r)
     if want and got < 0.8 * want:
@@ -287,16 +288,6 @@ def _infer_ruled_tables(page: pymupdf.Page, lines: list[tuple]) -> list:
     return found
 
 
-def _overlaps(a: list[float], b: list[float]) -> bool:
-    """두 bbox 가 서로 30% 이상 겹치면 True (표 중복 등록 방지)."""
-    ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
-    ix1, iy1 = min(a[2], b[2]), min(a[3], b[3])
-    if ix1 <= ix0 or iy1 <= iy0:
-        return False
-    inter = (ix1 - ix0) * (iy1 - iy0)
-    area = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
-    return area > 0 and inter / area > 0.3
-
 
 def _run_table_worker(argv: list[str], pdf_bytes: bytes, timeout_s: float) -> list:
     """표 탐색 자식 프로세스 실행 → [{bbox, rows}]. 죽으면(세그폴트 포함) []."""
@@ -351,15 +342,15 @@ def text_blocks(page: pymupdf.Page, regions: list[pymupdf.Rect] | None = None) -
     dropped_idx: set[int] = set()
     bboxes = [bb for bb, _ in md_tables]
     for i, (bb, _) in enumerate(md_tables):
-        others = [ebb for j, ebb in enumerate(bboxes) if j != i and _overlaps(bb, ebb)]
-        if any(not _overlaps(a, b) for k, a in enumerate(others) for b in others[k + 1:]):
+        others = [ebb for j, ebb in enumerate(bboxes) if j != i and geometry.overlaps(bb, ebb)]
+        if any(not geometry.overlaps(a, b) for k, a in enumerate(others) for b in others[k + 1:]):
             dropped_idx.add(i)
     md_tables = [(bb, md) for i, (bb, md) in enumerate(md_tables) if i not in dropped_idx]
     dropped = [bboxes[i] for i in dropped_idx]
     kept = []
     for bb, md in md_tables:
         for i, (ebb, emd) in enumerate(kept):
-            if _overlaps(bb, ebb):
+            if geometry.overlaps(bb, ebb):
                 if len(md) > len(emd):
                     dropped.append(ebb)
                     kept[i] = (bb, md)
@@ -369,12 +360,11 @@ def text_blocks(page: pymupdf.Page, regions: list[pymupdf.Rect] | None = None) -
         else:
             kept.append((bb, md))
     md_tables = kept
-    inside = lambda ln, bb: bb[0] <= (ln[0] + ln[2]) / 2 <= bb[2] and bb[1] <= (ln[1] + ln[3]) / 2 <= bb[3]
-    rest = [ln for ln in lines if not any(inside(ln, bb) for bb, _ in md_tables)]
+    rest = [ln for ln in lines if not any(geometry.center_inside(ln, bb) for bb, _ in md_tables)]
     blocks = blocks_from_lines(rest, page.rect.width, page.rect.height,
                                [t.bbox for t in tables
                                 if all(t.bbox != bb for bb, _ in md_tables)
-                                and not any(_overlaps(t.bbox, d) for d in dropped)]) or []
+                                and not any(geometry.overlaps(t.bbox, d) for d in dropped)]) or []
     for bb, md in md_tables:
         box = norm_box(page, bb)
         at = next((i for i, b in enumerate(blocks) if b["bbox"] and b["bbox"][1] > box[1]), len(blocks))
@@ -440,8 +430,7 @@ def render_region(page: pymupdf.Page, r: pymupdf.Rect, max_side: int, dpi: int =
 
 def box_rect(page: pymupdf.Page, box, pad: float = 0.0) -> tuple[pymupdf.Rect, list[float]]:
     """0~1000 좌표(+ 쪽 크기 대비 pad 여백) → (쪽 Rect, 실제로 자른 범위 0~1000)."""
-    f = [max(0.0, box[0] / 1000 - pad), max(0.0, box[1] / 1000 - pad),
-         min(1.0, box[2] / 1000 + pad), min(1.0, box[3] / 1000 + pad)]
+    f = geometry.pad_box(box, pad)
     R = page.rect
     rect = pymupdf.Rect(R.x0 + R.width * f[0], R.y0 + R.height * f[1], R.x0 + R.width * f[2], R.y0 + R.height * f[3])
     return rect, [v * 1000 for v in f]

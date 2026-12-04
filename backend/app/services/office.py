@@ -31,7 +31,9 @@ MAC_APP_BIN = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
 
 OFFICE_EXTS = (".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt")
 _LEGACY_TO_OOXML = {".doc": ".docx", ".xls": ".xlsx", ".ppt": ".pptx"}
-_OOXML_MARKERS = {"word/document.xml": ".docx", "xl/workbook.xml": ".xlsx", "ppt/presentation.xml": ".pptx"}
+# 종류별 핵심 부품 (ZIP 안 경로). 업로드 검증(extract.validation)과 내용 판별(sniff_suffix)이 같이 쓴다
+OOXML_PARTS = {".docx": "word/document.xml", ".xlsx": "xl/workbook.xml", ".pptx": "ppt/presentation.xml"}
+_OOXML_MARKERS = {part: ext for ext, part in OOXML_PARTS.items()}
 # 구형 OLE 문서의 대표 스트림 이름 (디렉터리 항목은 UTF-16LE)
 _OLE_STREAMS = {".doc": "WordDocument", ".xls": "Workbook", ".ppt": "PowerPoint Document"}
 
