@@ -14,7 +14,7 @@ from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from .. import config, db
-from ..errors import AppError, NotFound
+from ..errors import AppError, InternalError, NotFound, SummaryNotReady
 from ..schemas import (DeleteResponse, DocumentDetail, ListItem, ListResponse, SummaryMode, SummaryRequest,
                        SummaryResponse, UploadResponse)
 from ..services import export, extract, hwp, office, search, summarize
@@ -71,8 +71,8 @@ def _record_extract(job_id: str, ev) -> None:
             from ..services import jobs as jobstore
             jobstore.update_progress(job_id, {"stage": "extracting", "step": ev.get("step"),
                                               "page": ev.get("page"), "pages": ev.get("pages")})
-    except Exception:
-        pass
+    except Exception as e:                      # 진행 기록 실패가 추출을 막지 않게 — 대신 로그는 남긴다
+        log.warning("extract progress record failed job=%s: %s", job_id, e)
 
 
 def _track_extract(job_id: str | None, on_progress):
@@ -99,8 +99,7 @@ def _stream_events(what: str, work):
             q.put({"done": True, "error": e.payload()["error"]})
         except Exception as e:                                # 처리 못 한 오류도 스트림 형식으로
             log.exception("streamed %s failed", what)
-            q.put({"done": True, "error": {"code": "INTERNAL", "msg_id": None,
-                                           "message": "서버 내부 오류가 발생했습니다.", "detail": str(e)[:300]}})
+            q.put({"done": True, "error": InternalError(str(e)).payload()["error"]})
 
     threading.Thread(target=worker, daemon=True).start()
     while True:
@@ -135,8 +134,7 @@ def upload(request: Request, file: UploadFile = File(...),
             jobstore.fail_job(tracked_id, e.payload()["error"])
             raise
         except Exception as e:                                 # 공용 500 핸들러(스트리밍이면 _stream_events)가 로그·응답 처리
-            jobstore.fail_job(tracked_id, {"code": "INTERNAL", "msg_id": None,
-                                           "message": "서버 내부 오류가 발생했습니다.", "detail": str(e)[:300]})
+            jobstore.fail_job(tracked_id, InternalError(str(e)).payload()["error"])
             raise
         jobstore.link_document(tracked_id, res.document_id, res.file_name)
         return res
@@ -237,7 +235,7 @@ def download(doc_id: int, format: str = Query("txt", pattern="^(txt|pdf)$"),
     if not s:
         if mode and db.get_summary(doc_id):
             raise NotFound(f"summary {doc_id}/{mode}")
-        raise AppError("요약 전 문서", message="아직 요약하지 않은 문서입니다.")
+        raise SummaryNotReady("요약 전 문서")
     lines = export.summary_lines(d, s, db.get_keywords(doc_id, s["mode"]), s["llm_model"])
     data = export.to_txt(lines) if format == "txt" else export.to_pdf(lines)
     fname = f"{Path(d['file_name']).stem}_summary.{format}"

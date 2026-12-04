@@ -83,6 +83,16 @@ def test_db_down_returns_msg05(client, monkeypatch):
     assert r.status_code == 503 and r.json()["error"]["msg_id"] == "MSG-05"
 
 
+def test_db_unavailable_returns_msg05_not_500(client, monkeypatch):
+    """풀이 없거나 첫 접속이 실패한 DBUnavailable 도 OperationalError 와 같은 503 (예전엔 500 INTERNAL)."""
+    def boom(*a, **k):
+        raise db.DBUnavailable("db.init() 이 호출되지 않음")
+    monkeypatch.setattr(db, "list_documents", boom)
+    r = client.get("/api/documents")
+    assert r.status_code == 503
+    assert r.json()["error"]["code"] == "DB_UNAVAILABLE" and r.json()["error"]["msg_id"] == "MSG-05"
+
+
 def test_init_reports_unreachable_db():
     with pytest.raises(db.DBUnavailable, match="DATABASE_URL"):
         db.init("postgresql://nobody:x@127.0.0.1:1/none?connect_timeout=2")

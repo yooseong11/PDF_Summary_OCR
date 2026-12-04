@@ -72,3 +72,27 @@ class NotFound(AppError):
 class DBError(AppError):
     status, code, msg_id = 503, "DB_UNAVAILABLE", "MSG-05"
     message = "서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."
+
+
+class SummaryNotReady(AppError):
+    """요약하지 않은 문서의 결과(다운로드 등)를 요청했을 때."""
+    status, code = 400, "SUMMARY_NOT_READY"
+    message = "아직 요약하지 않은 문서입니다."
+
+
+class InvalidRequest(AppError):
+    """요청 형식 검증 실패 (FastAPI RequestValidationError 를 같은 응답 형식으로)."""
+    status, code = 422, "VALIDATION"
+    message = "요청 형식이 올바르지 않습니다."
+
+    def __init__(self, detail: str = ""):
+        super().__init__(detail[:500])
+
+
+class InternalError(AppError):
+    """처리하지 못한 예외 — 응답 형식을 한 곳에서 만든다 (라우터·작업 큐·500 핸들러가 같이 씀)."""
+    status, code = 500, "INTERNAL"
+    message = "서버 내부 오류가 발생했습니다."
+
+    def __init__(self, detail: str = ""):
+        super().__init__(detail[:300])

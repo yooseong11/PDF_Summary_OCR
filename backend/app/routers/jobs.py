@@ -107,7 +107,7 @@ async def jobs_ws(ws: WebSocket):
         except WebSocketDisconnect:
             pass
         except Exception:
-            pass
+            log.warning("jobs websocket receive failed", exc_info=True)    # 구독 메시지 처리 오류 — 연결은 끊고 로그를 남긴다
 
     recv = asyncio.create_task(recv_loop())
     try:

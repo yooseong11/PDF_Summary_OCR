@@ -242,7 +242,36 @@ def test_download_txt_and_pdf(client, digital_pdf):
 
 def test_download_before_summary_is_error(client, digital_pdf):
     doc = upload(client, digital_pdf, "r.pdf").json()["document_id"]
-    assert client.get(f"/api/documents/{doc}/download").status_code == 400
+    r = client.get(f"/api/documents/{doc}/download")
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "SUMMARY_NOT_READY"          # 예전엔 코드 없는 BAD_REQUEST
+
+
+def test_validation_error_has_common_shape(client):
+    r = client.get("/api/documents/1/download", params={"format": "xlsx"})
+    assert r.status_code == 422
+    e = r.json()["error"]
+    assert e["code"] == "VALIDATION" and e["msg_id"] is None and e["message"] and e["detail"]
+
+
+def test_unhandled_error_is_internal_500(make_client, monkeypatch):
+    from fastapi.testclient import TestClient
+    with make_client() as c:
+        def boom(*a, **k):
+            raise RuntimeError("뜻밖의 오류")
+        monkeypatch.setattr("app.db.list_documents", boom)
+        r = TestClient(c.app, raise_server_exceptions=False).get("/api/documents")
+    assert r.status_code == 500
+    e = r.json()["error"]
+    assert e["code"] == "INTERNAL" and e["message"] == "서버 내부 오류가 발생했습니다." and "뜻밖의 오류" in e["detail"]
+
+
+def test_internal_error_truncates_detail():
+    from app.errors import InternalError, InvalidRequest
+    assert len(InternalError("x" * 1000).detail) == 300
+    assert len(InvalidRequest("y" * 1000).detail) == 500
+    assert InternalError("d").payload() == {"error": {"code": "INTERNAL", "msg_id": None,
+                                                      "message": "서버 내부 오류가 발생했습니다.", "detail": "d"}}
 
 
 def test_original_file(client, digital_pdf):

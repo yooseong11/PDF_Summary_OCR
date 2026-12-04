@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from psycopg_pool import PoolTimeout
 
 from . import config, db
-from .errors import AppError, DBError
+from .errors import AppError, DBError, InternalError, InvalidRequest
 from .routers import documents, jobs, search
 from .services import ai as ai_service
 from .services import hwp as hwp_service
@@ -108,18 +108,18 @@ def create_app(cfg: dict | None = None, ai: ai_service.AIService | None = None) 
 
     app.add_exception_handler(psycopg.OperationalError, db_down)   # DB 컨테이너가 꺼짐 등
     app.add_exception_handler(PoolTimeout, db_down)                # 연결 풀이 DB 에 닿지 못함
+    app.add_exception_handler(db.DBUnavailable, db_down)           # 풀이 아직 없거나 첫 접속 실패 (예전엔 500 으로 나감)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
-        return JSONResponse({"error": {"code": "VALIDATION", "msg_id": None, "message": "요청 형식이 올바르지 않습니다.",
-                                       "detail": str(exc.errors())[:500]}}, status_code=422)
+        err = InvalidRequest(str(exc.errors()))
+        return JSONResponse(err.payload(), status_code=err.status)
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception):
         log.exception("unhandled error on %s", request.url.path)
-        return JSONResponse({"error": {"code": "INTERNAL", "msg_id": None,
-                                       "message": "서버 내부 오류가 발생했습니다.", "detail": str(exc)[:300]}},
-                            status_code=500)
+        err = InternalError(str(exc))
+        return JSONResponse(err.payload(), status_code=err.status)
 
     @app.get("/api/config", tags=["system"], summary="화면에서 쓰는 설정값과 모델 준비 상태")
     def client_config(request: Request):

@@ -7,11 +7,16 @@
 """
 from __future__ import annotations
 
+import logging
 import queue
 import threading
 import time
 import uuid
 from collections.abc import Callable
+
+from ..errors import AppError, InternalError
+
+log = logging.getLogger("pdfbrief.jobs")
 
 _job_lock = threading.Lock()
 _jobs: dict[str, dict] = {}
@@ -372,17 +377,14 @@ def _worker_loop() -> None:
             try:
                 search.index_safely(job["document_id"], job["ai"], cfg)
             except Exception:
-                pass
+                log.warning("index after summary failed job=%s", job_id, exc_info=True)   # 색인 실패가 요약 성공을 막지 않게
             _set(job_id, status="done", finished_at=time.time(),
                  progress={"stage": "done"},
                  result={"document_id": job["document_id"], "summary": summary,
                          "keywords": keywords, "llm": job["llm"],
                          "llm_model": model, "elapsed_s": round(took, 2)})
         except Exception as e:  # AppError 는 payload 로, 그 외는 INTERNAL 로
-            from ..errors import AppError
-            if isinstance(e, AppError):
-                err = e.payload()["error"]
-            else:
-                err = {"code": "INTERNAL", "msg_id": None,
-                       "message": "서버 내부 오류가 발생했습니다.", "detail": str(e)[:300]}
+            if not isinstance(e, AppError):
+                log.exception("summary job %s failed", job_id)
+            err = (e if isinstance(e, AppError) else InternalError(str(e))).payload()["error"]
             _set(job_id, status="failed", finished_at=time.time(), error=err)
