@@ -164,7 +164,8 @@ def test_existing_db_constraint_is_upgraded(make_client):
     with psycopg.connect(TEST_DB, autocommit=True) as c:
         c.execute("ALTER TABLE documents DROP CONSTRAINT documents_file_type_check")
         c.execute("ALTER TABLE documents ADD CONSTRAINT documents_file_type_check CHECK (file_type IN ('pdf', 'image'))")
-    with make_client():                                              # 시작 = schema.sql 재적용
+        c.execute("DROP TABLE schema_version")                       # 마이그레이션 도입 전에 만든 DB 는 버전 기록이 없다
+    with make_client():                                              # 시작 = 기준선 마이그레이션 적용
         pass
     with psycopg.connect(TEST_DB) as c:
         d = c.execute("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'documents_file_type_check'").fetchone()[0]

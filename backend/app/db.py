@@ -1,6 +1,6 @@
 """PostgreSQL 16 + pgvector 저장소 (FR-12). 드라이버 psycopg 3 + 연결 풀.
 
-스키마: backend/schema.sql (물리 ERD 그대로). 시작할 때 자동 적용(IF NOT EXISTS).
+스키마: backend/migrations/NNN_이름.sql (물리 ERD 그대로). 시작할 때 아직 안 한 것만 번호순으로 적용 (app/migrations.py).
   documents 1─N pages · 1─0..2 summaries(방식별: default·sections) · 1─0..N keywords(요약 결과별) · 1─0..N chunks (ON DELETE CASCADE)
 검색: 목록(IF-03) = ILIKE + pg_trgm GIN, 유사 문서(IF-06) = pgvector 코사인 거리(<=>) + HNSW.
 접속 정보: .env 의 DATABASE_URL (NFR-05).
@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 from decimal import Decimal
-from pathlib import Path
 
 import numpy as np
 import psycopg
@@ -19,9 +18,10 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from . import migrations
+
 log = logging.getLogger("pdfbrief.db")
 
-SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schema.sql"
 EMBED_DIM = 1024                       # chunks.embedding VECTOR(1024) — bge-m3
 
 _pool: ConnectionPool | None = None
@@ -32,11 +32,10 @@ class DBUnavailable(RuntimeError):
 
 
 def init(url: str) -> None:
-    """스키마 적용 후 연결 풀 생성. 확장(vector)이 먼저 있어야 벡터 타입을 등록할 수 있어 순서가 중요."""
+    """마이그레이션 적용 후 연결 풀 생성. 확장(vector)이 먼저 있어야 벡터 타입을 등록할 수 있어 순서가 중요."""
     global _pool
     try:
-        with psycopg.connect(url, autocommit=True) as conn:
-            conn.execute(SCHEMA_PATH.read_text(encoding="utf-8"))
+        migrations.apply(url)
     except psycopg.OperationalError as e:
         raise DBUnavailable(f"PostgreSQL 에 연결할 수 없습니다 (DATABASE_URL 확인, DB 컨테이너 실행 여부): {e}") from e
     _pool = ConnectionPool(url, min_size=1, max_size=5, open=True,

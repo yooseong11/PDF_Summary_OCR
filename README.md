@@ -52,7 +52,9 @@ docker exec pdfbrief-db createdb -U pdfbrief pdfbrief_test           # 테스트
 > `.env` 의 `DATABASE_URL` 포트도 같은 번호(`…@127.0.0.1:5434/pdfbrief`)로 적으세요. 다른 설정은 그대로입니다.
 
 `backend/.env.example` 을 `backend/.env` 로 복사하고 `DATABASE_URL` 의 `<비밀번호>` 를 바꿉니다.
-테이블은 **백엔드가 처음 시작할 때 자동으로 만들어집니다** (`backend/schema.sql`, 이미 있으면 건너뜀).
+테이블은 **백엔드가 시작할 때 자동으로 만들어지고 갱신됩니다** (`backend/migrations/NNN_이름.sql` 을 번호순으로 한 번씩 적용, 적용 기록은 `schema_version` 테이블).
+백엔드를 띄우지 않고 스키마만 맞추려면 `cd backend && uv run python -m app.migrations`.
+스키마를 바꾸려면 이미 적용한 파일을 고치지 말고 `002_이름.sql` 처럼 **새 번호 파일을 추가**하세요 (적용된 파일이 바뀌면 백엔드가 시작을 거부합니다).
 
 **이전 버전(SQLite)에서 쓰던 데이터가 있으면** 한 번 옮깁니다 (`backend/data/pdfbrief.db` → PostgreSQL, 문서 ID 유지, 여러 번 실행해도 안전):
 

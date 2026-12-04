@@ -1,6 +1,11 @@
--- Dr.Doc(똑똑) 물리 스키마 — PostgreSQL 16 + pgvector + pg_trgm
+-- Dr.Doc(똑똑) 물리 스키마 기준선 (001) — PostgreSQL 16 + pgvector + pg_trgm
 -- 근거: deliverables/200_분석설계/260. ERD (물리 ERD 다이어그램) 3장 컬럼 정의
--- 여러 번 실행해도 안전 (IF NOT EXISTS). 백엔드가 시작할 때 자동 적용하며, 운영자 매뉴얼처럼 psql 로 직접 실행해도 된다.
+--
+-- 이 파일은 마이그레이션 도입(v0.29) 전까지의 schema.sql 을 그대로 옮긴 것이다. 아래 스크립트는 여러 번 실행해도 안전해서
+-- (IF NOT EXISTS, 조건부 DO 블록) 새 DB 는 이 파일로 현재 스키마가 되고, 버전 기록이 없는 기존 DB(v0.05~v0.28 에서 만든 것)도
+-- 이 파일로 현재 스키마가 된다.
+-- 적용된 뒤에는 고치지 않는다 — 체크섬이 바뀌면 백엔드가 시작을 거부한다. 스키마를 바꾸려면 002_이름.sql 을 새로 추가한다
+-- (새 파일은 한 번만 실행되므로 IF NOT EXISTS·DO 블록 없이 그냥 쓰면 된다).
 
 CREATE EXTENSION IF NOT EXISTS vector;     -- 임베딩 벡터·코사인 거리 (IF-06)
 CREATE EXTENSION IF NOT EXISTS pg_trgm;    -- ILIKE '%검색어%' 인덱스 (IF-03)

@@ -28,7 +28,7 @@ deliverables/ 과제 산출물 (WBS, 요구사항·아키텍처·화면 정의�
 docs/        PRD · DEV_PLAN · DEVLOG · ARCHITECTURE · references/(과제 가이드, 요구사항 정의서, 화면 정의서)
 report/      작업 보고서
 frontend/    React 화면 (SCR-01~05)
-backend/     FastAPI (IF-01~06) — config.yaml(모델·제한값), schema.sql(물리 스키마), app/{routers,services}, tests/
+backend/     FastAPI (IF-01~06) — config.yaml(모델·제한값), migrations/(물리 스키마 변경 이력), app/{routers,services}, tests/
 bench/       모델 선정용 단위 테스트·벤치마크 (backend 가 model_bench 모듈을 재사용)
 ```
 
@@ -54,7 +54,7 @@ bench/       모델 선정용 단위 테스트·벤치마크 (backend 가 model_
 5. 화면은 IF-04 로 원문·요약·키워드를 받아 SCR-03/04 표시
 
 ### DB (물리 ERD — FR-12)
-근거: `deliverables/200_분석설계/260. ERD` (물리 ERD 다이어그램). DDL: `backend/schema.sql` (백엔드 시작 시 자동 적용, IF NOT EXISTS).
+근거: `deliverables/200_분석설계/260. ERD` (물리 ERD 다이어그램). DDL: `backend/migrations/` (백엔드 시작 시 아직 안 한 것만 번호순 적용 — D26).
 
 | 테이블 | PK | 주요 컬럼 (타입·제약) | 인덱스 |
 |---|---|---|---|
@@ -142,7 +142,7 @@ documents 1─1..N pages · 1─0..2 summaries(방식마다 1건, 같은 방식�
 - TIMESTAMPTZ 는 UTC 로 저장되고, API 는 이 PC 현지 시각으로 돌려줌 (목록의 업로드일이 하루 밀리지 않게).
 - 테스트: 운영 DB 와 분리된 `pdfbrief_test` (MIG-09). 이름이 `_test` 로 끝나지 않으면 테스트가 거부. 테스트마다 TRUNCATE.
 - 기존 SQLite 데이터는 `python -m scripts.migrate_sqlite` 로 이전 (문서 ID 유지, 재실행 안전, 1024차원이 아닌 청크는 건너뛰고 reindex 안내).
-- 산출물과 다른 점: 운영자 매뉴얼은 `docker cp schema.sql` 로 테이블을 만들지만, 백엔드가 자동 적용하므로 이 단계는 선택.
+- 산출물과 다른 점: 운영자 매뉴얼은 `docker cp schema.sql` 로 테이블을 만들지만, 백엔드가 자동 적용하므로 이 단계는 선택 (v0.29 부터 파일은 `migrations/001_baseline.sql`, psql 로 직접 넣어도 되지만 `schema_version` 에는 기록되지 않으니 `python -m app.migrations` 를 쓸 것).
 
 ### D13. 한글(.hwp/.hwpx)은 PDF 로 변환해 기존 경로로 처리 (2026-11-30)
 - 변환기: rhwp 네이티브 바이너리 (v0.08 오지훈). 업로드 검증 → `to_pdf` → PDF 추출 경로. 변환 실패·시간 초과는 MSG-03.
@@ -310,6 +310,21 @@ documents 1─1..N pages · 1─0..2 summaries(방식마다 1건, 같은 방식�
   작업 워커는 작업을 만든 요청의 `cfg` 를 레코드에 들고 쓴다 (`jobs.create_job/adopt(cfg=)`, 없으면 `config.get()` 폴백).
 - 유지: 서비스 함수는 `cfg: dict` 시그니처 그대로 (settings.py 머리말의 이유). 전역 `db._pool`·`jobs._jobs`·import 시점 `app = create_app()` 도
   이번엔 그대로 — `uvicorn app.main:app` 실행 방식과 테스트 구조가 걸려 있어 따로 결정한다.
+
+### D26. 스키마는 번호 붙은 마이그레이션 + 버전 테이블로 (2026-12-04)
+- 문제: 시작할 때마다 `schema.sql` 통째를 다시 실행했고, 그 안에 `ALTER ... IF NOT EXISTS`·조건부 `DO $$` 블록(file_type CHECK 교체 ×2, 기본키 교체)이 쌓여
+  '지금 DB 가 어느 버전인지' 알 수 없었다. 적용된 스크립트를 고쳐도 조용히 반영돼 이력도 흐려졌다.
+- 구조: `backend/migrations/NNN_이름.sql` 을 번호순으로 **한 번씩** 적용 (`app/migrations.py`, `db.init` 이 호출), 기록은 `schema_version(version, name, checksum, applied_at)`.
+  파일마다 한 트랜잭션 (실패하면 그 파일은 반영 안 됨), 어드바이저리 락으로 동시에 시작해도 한 번만. 번호는 1 부터 빠짐없이, 이름 형식(`NNN_소문자_이름.sql`)이 틀리면 거부
+  (`.SQL` 처럼 오타 난 파일이 조용히 무시되지 않게 확장자를 대소문자 무관 검사).
+- **기준선**: 예전 `schema.sql` 을 그대로 `001_baseline.sql` 로 옮겼다 (여러 번 실행해도 안전하게 쓰인 스크립트). 새 DB 도, 버전 기록이 없는 기존 DB(v0.05~v0.28 에서 만든 것)도
+  이 파일로 현재 스키마가 되므로 '옛 DB 가 몇 번인지' 추측하는 코드가 없다. 과거 이력을 여러 파일로 쪼개지 않은 이유: 새 DB 의 CREATE 문이 이미 최종형이라 쪼개면
+  새 DB 와 옛 DB 의 결과가 갈릴 수 있고, 운영 데이터가 걸려 있다. 새 변경부터 002 로 쌓는다 (새 파일은 한 번만 실행되므로 `IF NOT EXISTS`·`DO` 블록이 필요 없다).
+- 안전장치: 이미 적용한 파일의 체크섬(줄바꿈 CRLF/LF 무시 — Windows 의 git 변환 대응)이 바뀌면 시작을 거부하고 새 번호 파일을 추가하라고 안내.
+  DB 가 코드보다 새 버전이면(옛 앱으로 되돌린 경우) 경고만 하고 계속.
+- 달라지는 점: 예전엔 시작할 때마다 스키마가 스스로 복구됐지만(수동으로 지운 테이블도 다시 생김), 이제는 '적용됨' 기록이 있으면 다시 만들지 않는다.
+  손으로 스키마를 바꿨다면 `schema_version` 에서 해당 행을 지우거나 새 마이그레이션으로 맞춘다.
+- 검증: 운영 DB 를 읽기 전용 덤프로 복제해 버전 테이블을 지운 뒤 적용 — 기준선 1회 적용, 2회째 무동작, 행 수(documents 30·pages 242·summaries 31·keywords 208·chunks 294)·데이터 지문 동일, 스키마는 버전 테이블 외 변화 없음.
 
 ## 측정 결과 — llama.cpp (M1 Pro 16GB, llama.cpp build 12774, 합성 샘플)
 

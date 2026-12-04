@@ -191,6 +191,7 @@ def test_migrates_old_one_summary_schema(make_client):
         pass
     with psycopg.connect(TEST_DB, autocommit=True) as c:
         c.execute("DROP TABLE keywords; DROP TABLE summaries")
+        c.execute("DROP TABLE schema_version")                          # 마이그레이션 도입 전에 만든 DB 는 버전 기록이 없다
         c.execute(OLD_SUMMARIES)
         c.execute(OLD_KEYWORDS)
         doc = c.execute("INSERT INTO documents (file_name, stored_path, file_size, file_type, page_count)"
@@ -211,6 +212,6 @@ def test_migrates_old_one_summary_schema(make_client):
         assert kw == [("sections", "예산")]                              # 기존 키워드가 그 결과(구간별)에 붙음
     finally:                                                             # 다음 테스트를 위해 두 테이블을 현재 스키마로 새로 만듦
         with psycopg.connect(TEST_DB, autocommit=True) as c:
-            c.execute("DROP TABLE IF EXISTS keywords; DROP TABLE IF EXISTS summaries")
-        db.init(TEST_DB)
+            c.execute("DROP TABLE IF EXISTS keywords; DROP TABLE IF EXISTS summaries; DROP TABLE IF EXISTS schema_version")
+        db.init(TEST_DB)                                                 # 버전 기록이 없으니 기준선이 다시 적용된다
         db.close()
