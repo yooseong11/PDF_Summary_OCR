@@ -1,3 +1,4 @@
+import { AskPanel } from './AskPanel'
 import { KeywordView } from './KeywordView'
 import { PdfPreview } from './PdfPreview'
 import { ErrorState, Processing } from './Processing'
@@ -55,6 +56,7 @@ export function DocumentWorkspace() {
                     <button className={resultTab === 'summary' ? 'active' : ''} onClick={() => setResultTab('summary')}>요약</button>
                     <button className={resultTab === 'keywords' ? 'active' : ''} onClick={() => setResultTab('keywords')}>원문</button>
                     <button className={resultTab === 'similar' ? 'active' : ''} onClick={() => setResultTab('similar')}>비슷한 문서</button>
+                    <button className={resultTab === 'ask' ? 'active' : ''} onClick={() => setResultTab('ask')}>질문하기</button>
                   </div>
                   {resultTab === 'summary' && <SummaryView doc={result} onNew={goHome} />}
                   {resultTab === 'keywords' && <KeywordView doc={result} activeBlock={hoveredBlock}
@@ -62,6 +64,7 @@ export function DocumentWorkspace() {
                     onSourceSelect={(page) => setPreviewPageRequest((r) => ({ page, seq: (r?.seq ?? 0) + 1 }))} blockNavigation={blockNavigation} onNavigated={() => setBlockNavigation(null)} />}
                   {/* 탭을 한 번 연 뒤에는 결과를 유지하려고 계속 마운트해 둔다 (처음 열 때 한 번만 찾는다) */}
                   <SimilarDocuments key={result.document_id} doc={result} active={resultTab === 'similar'} />
+                  <AskPanel key={`ask-${result.document_id}`} doc={result} active={resultTab === 'ask'} />
                 </>
               )}
             </main>

@@ -29,7 +29,11 @@ export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated, on
     const box = original.current
     if (!box || !blockNavigation) return
     const target = box.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blockNavigation.id)}"]`)
-    if (target) scrollIntoPane(box, target)
+    if (target) {
+      scrollIntoPane(box, target)
+      target.classList.add('block-landed')                  // 이동한 블록을 잠깐 강조 (질문하기 근거에서 넘어올 때 위치를 알아보도록)
+      window.setTimeout(() => target.classList.remove('block-landed'), 2000)   // onNavigated 가 요청을 비워 효과가 다시 돌므로 정리 함수에 두지 않는다
+    }
     onNavigated?.()
   }, [blockNavigation, onNavigated])
   const colors = useMemo(() => categoryColors(doc.keywords), [doc.keywords])

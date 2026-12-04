@@ -3,7 +3,7 @@ import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
 import { newStreamState, pushText, type ExtractProgress } from '../lib/progress'
 import { MSG, type MsgId } from '../messages'
 import type {
-  ClientConfig, DeleteResponse, DocumentDetail, JobInfo, JobListResponse, ListResponse, ReindexResponse, SimilarResponse,
+  AskResponse, AskTurn, ClientConfig, DeleteResponse, DocumentDetail, JobInfo, JobListResponse, ListResponse, ReindexResponse, SimilarResponse,
   SummaryMode, SummaryResponse, UploadResponse,
 } from './types'
 
@@ -112,6 +112,11 @@ export const api = {
     if (!opts.onProgress) return call<SummaryResponse>(http.post(`/documents/${id}/summary`, body, config))
     return postStream<SummaryResponse>(`/documents/${id}/summary?stream=1`, body, config, opts.onProgress, 'MSG-04')
   },
+
+  /** 문서 질문하기. onDelta 에 생성 중인 답변 조각이 오고, 끝나면 답변·근거 쪽을 돌려준다. signal 로 취소 */
+  ask: (id: number, question: string, history: AskTurn[], opts: { signal?: AbortSignal; onDelta?: (text: string) => void } = {}) =>
+    postStream<AskResponse>(`/documents/${id}/ask?stream=1`, { question, history }, { signal: opts.signal },
+      (p) => { if (p.step === 'answer' && p.delta) opts.onDelta?.(p.delta) }, 'MSG-04'),
 
   /** 요약 작업 큐 (WCS 대기열·이어보기용). 등록 후 즉시 반환, WS/poll 로 완료를 본다 */
   createJob: (id: number, opts: { mode?: SummaryMode } = {}) =>

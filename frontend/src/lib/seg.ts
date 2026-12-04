@@ -9,5 +9,5 @@ export const SUMMARY_MODE_OPTIONS: [SegOption, SegOption] = [
   },
 ]
 
-/** 결과 화면 탭: 요약 · 키워드 · 비슷한 문서 */
-export type ResultTab = 'summary' | 'keywords' | 'similar'
+/** 결과 화면 탭: 요약 · 원문 · 비슷한 문서 · 질문하기 */
+export type ResultTab = 'summary' | 'keywords' | 'similar' | 'ask'

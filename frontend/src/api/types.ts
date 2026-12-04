@@ -116,3 +116,12 @@ export interface ClientConfig {
     figure?: ModelState | null          // 그래프·인포그래픽 읽기 (비전 모델)
   }
 }
+
+/** 문서 질문하기 (POST /documents/{id}/ask) — 대화는 서버에 저장하지 않으므로 이전 턴을 같이 보낸다 */
+export interface AskTurn { q: string; a: string }
+export interface AskCitation { page_no: number; block_index?: number | null; excerpt: string }   // block_index: 그 쪽 blocks 안의 순서 (원문 블록 이동용)
+export interface AskResponse {
+  answer: string; citations: AskCitation[]
+  mode: 'full' | 'retrieved' | 'partial'      // 전문 / 검색한 조각 / 색인 없이 앞부분만
+  note?: string | null; model: string
+}

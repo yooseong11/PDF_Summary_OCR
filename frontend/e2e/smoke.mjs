@@ -235,6 +235,22 @@ try {
   const docW = await page.evaluate(() => document.documentElement.scrollWidth)
   check('넓은 표 + 스플리터 최대: 페이지 가로 스크롤 없음', docW === 1400, `${docW}px`)
 
+  // 질문하기 탭 (ADR 0006): 짧은 문서는 전문을 근거로 답하고, 근거 쪽 칩을 누르면 미리보기가 그 쪽으로 이동한다
+  await page.locator('.result-tabs').getByRole('button', { name: '질문하기' }).click()
+  await page.getByLabel('질문 입력').fill('이 문서의 내용을 알려 주세요')
+  await page.getByLabel('질문 입력').press('Enter')
+  await page.locator('.ask-a .ask-text').first().waitFor()
+  await page.locator('.ask-cite').first().waitFor()
+  check('질문하기: 질문·답변 표시', (await page.locator('.ask-q').first().innerText()).includes('내용을 알려')
+    && (await page.locator('.ask-a .ask-text').first().innerText()).trim().length > 0)
+  const citePage = Number((await page.locator('.ask-cite').first().innerText()).replace(/\D/g, ''))
+  await page.locator('.ask-cite').first().click()
+  check('질문하기: 근거 칩 → 미리보기 쪽 이동', await page.getByText(`${citePage} / 2`).first().isVisible(), `p.${citePage}`)
+  await page.locator('.result-tabs').getByRole('button', { name: '요약' }).click()
+  await page.locator('.result-tabs').getByRole('button', { name: '질문하기' }).click()
+  check('질문하기: 탭을 오가도 대화 유지', (await page.locator('.ask-turn').count()) === 1)
+  await shot(page, '07-ask')
+
   // SCR-05 문서 목록
   await page.locator('.tabs').getByRole('link', { name: '문서 목록' }).click()
   await page.locator('.doc-table tbody tr').first().waitFor()
