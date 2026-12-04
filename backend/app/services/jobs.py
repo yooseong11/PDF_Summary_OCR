@@ -14,7 +14,9 @@ import time
 import uuid
 from collections.abc import Callable
 
+from .. import config
 from ..errors import AppError, InternalError
+from . import pipeline
 
 log = logging.getLogger("pdfbrief.jobs")
 
@@ -355,10 +357,6 @@ def _ensure_worker() -> None:
 
 
 def _worker_loop() -> None:
-    # 무거운 import 는 워커 시작 시 (순환 import 방지)
-    from .. import config, db
-    from ..services import search, summarize
-
     while True:
         job_id = _pending.get()
         wait_summary_turn(job_id)   # 추출·선행 작업이 끝나야 running 으로 (병렬 금지)
@@ -368,21 +366,10 @@ def _worker_loop() -> None:
             continue
         _set(job_id, status="running", started_at=time.time(), progress={"stage": "summarizing"})
         try:
-            cfg = config.get()
-            pages = db.get_pages(job["document_id"])
-            summary, keywords, model, took = summarize.summarize(
-                pages, job["llm"], job["ai"], cfg, mode=job["mode"],
-                on_progress=_progress_cb(job_id))
-            db.save_summary(job["document_id"], summary, keywords, job["llm"], model, round(took, 2))
-            try:
-                search.index_safely(job["document_id"], job["ai"], cfg)
-            except Exception:
-                log.warning("index after summary failed job=%s", job_id, exc_info=True)   # 색인 실패가 요약 성공을 막지 않게
+            result = pipeline.run_summary(job["document_id"], job["llm"], job["mode"], job["ai"], config.get(),
+                                          on_progress=_progress_cb(job_id))
             _set(job_id, status="done", finished_at=time.time(),
-                 progress={"stage": "done"},
-                 result={"document_id": job["document_id"], "summary": summary,
-                         "keywords": keywords, "llm": job["llm"],
-                         "llm_model": model, "elapsed_s": round(took, 2)})
+                 progress={"stage": "done"}, result=result)
         except Exception as e:  # AppError 는 payload 로, 그 외는 INTERNAL 로
             if not isinstance(e, AppError):
                 log.exception("summary job %s failed", job_id)

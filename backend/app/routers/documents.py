@@ -17,7 +17,8 @@ from .. import config, db
 from ..errors import AppError, InternalError, NotFound, SummaryNotReady
 from ..schemas import (DeleteResponse, DocumentDetail, ListItem, ListResponse, SummaryMode, SummaryRequest,
                        SummaryResponse, UploadResponse)
-from ..services import export, extract, hwp, office, search, summarize
+from ..services import export, extract, hwp, office, pipeline, search
+from ..services import jobs as jobstore
 from ..services.ai import normalize_llm
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -68,7 +69,6 @@ def _record_extract(job_id: str, ev) -> None:
     """추출 진행 1건을 작업 레지스트리에 기록한다 (알약용)."""
     try:
         if isinstance(ev, dict):
-            from ..services import jobs as jobstore
             jobstore.update_progress(job_id, {"stage": "extracting", "step": ev.get("step"),
                                               "page": ev.get("page"), "pages": ev.get("pages")})
     except Exception as e:                      # 진행 기록 실패가 추출을 막지 않게 — 대신 로그는 남긴다
@@ -117,7 +117,6 @@ def upload(request: Request, file: UploadFile = File(...),
     data = file.file.read()
     name = Path(file.filename or "upload").name
     kind = extract.validate(data, name, cfg)                  # 형식·크기 오류는 스트리밍 전에 일반 오류 응답으로
-    from ..services import jobs as jobstore
     tracked = jobstore.create_upload_job(name, _ai(request))  # 알약용: 서버 등록은 요청 도착 즉시
     tracked_id = tracked["job_id"]
     jobstore.wait_extract_turn(tracked_id)                     # 추출은 한 번에 하나씩 (FIFO)
@@ -161,18 +160,10 @@ def summarize_document(doc_id: int, request: Request, body: SummaryRequest | Non
 def _summarize(doc_id: int, ai, cfg: dict, body: SummaryRequest, on_progress=None) -> SummaryResponse:
     """한 번에 한 파일: 파이프라인을 점유하고 통째로 처리 (변환·인식·OCR·임베딩·요약 직렬, D24).
     스트리밍(?stream=1)이면 이 함수가 스트림 스레드에서 돈다."""
-    from ..services import jobs as jobstore
     jobstore.wait_acquire_pipeline()
     try:
-        llm = normalize_llm(body.llm)
-        pages = db.get_pages(doc_id)
-        summary, keywords, model, took = summarize.summarize(pages, llm, ai, cfg, mode=body.mode, on_progress=on_progress)
-        db.save_summary(doc_id, summary, keywords, llm, model, round(took, 2))
-        search.index_safely(doc_id, ai, cfg)   # 임베딩 색인도 점유 안에서 (다음 파일과 겹치지 않게)
-        log.info("summary document=%s llm=%s mode=%s sections=%d model=%s keywords=%d elapsed=%.2fs",
-                 doc_id, llm, body.mode, len(summary["sections"]), model, len(keywords), took)
-        return SummaryResponse(document_id=doc_id, summary=summary, keywords=keywords, llm=llm, llm_model=model,
-                               elapsed_s=round(took, 2))
+        result = pipeline.run_summary(doc_id, normalize_llm(body.llm), body.mode, ai, cfg, on_progress)
+        return SummaryResponse(**result)
     finally:
         jobstore.release_pipeline()
 
