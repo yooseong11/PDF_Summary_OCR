@@ -1,0 +1,61 @@
+{
+  "revision": "cd26c79b7cca7be7306e7bbbcd90f9f649c3d2dc",
+  "mode": "sections",
+  "driver_source": "\"\"\"Compare current service with/without n-gram decoding on frozen source pages.\n\nbackend/.venv/bin/python bench/compare_summary_ngram.py NEW_DIRECTORY [--seed 42]\nUses fresh servers, no prompt cache, and the same model/prompts/output budget.\nLoading is measured separately. OCR, embedding and DB are outside this benchmark.\nDifferent outputs require source-grounded semantic review, never automatic approval.\n\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nfrom copy import deepcopy\nfrom dataclasses import asdict\nimport hashlib\nimport json\nfrom pathlib import Path\nimport platform\nimport subprocess\nimport sys\nimport time\n\nROOT = Path('/Users/leeyuseong/Documents/GitHub/PDF_Summary_OCR')\nsys.path[:0] = [str(ROOT / 'backend'), str(ROOT / 'bench')]\nfrom app import config\nfrom app.services.ai import LocalAI\nfrom app.services.summarize import summarize\nfrom model_bench.llamacpp import manager\n\nNGRAM_ARGS = ['--spec-type', 'ngram-simple', '--spec-ngram-simple-size-n', '4',\n              '--spec-ngram-simple-size-m', '8', '--spec-draft-n-max', '8']\n\n\ndef run(dest: Path, seed: int):\n    dest.mkdir(parents=True, exist_ok=False)\n    cfg = deepcopy(config.load())\n    cfg['ai']['mode'] = 'local'\n    llm = cfg['ai']['llm']['local']\n    llm.setdefault('options', {})['seed'] = seed\n    args = llm.setdefault('args', [])\n    if args[-len(NGRAM_ARGS):] == NGRAM_ARGS:\n        del args[-len(NGRAM_ARGS):]\n    if any(arg.startswith('--spec-') for arg in args):\n        raise ValueError('Unexpected preexisting speculative configuration')\n    results = {'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),\n               'mode': 'sections', 'driver_source': Path(__file__).read_text(), 'seed': seed, 'platform': platform.platform(),\n               'timing_scope': 'Summary pipeline with token preflight and streaming callback; excludes loading/OCR/embedding/DB',\n               'baseline_settings': {k: cfg[k] for k in ('summary',)},\n               'llm': llm, 'llamacpp': cfg['ai']['llamacpp'], 'candidate_args': NGRAM_ARGS,\n               'code_sha256': {name: hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in (\n                   'backend/app/services/summarize.py', 'backend/app/services/ai.py',\n                   'bench/model_bench/backends.py', 'bench/compare_summary_ngram.py')},\n               'documents': {}}\n\n    def save():\n        (dest/'results.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')\n\n    for index, name in enumerate(('prd',)):\n        source_path = ROOT/'bench/samples_summary_speed'/f'{name}.json'\n        source = json.loads(source_path.read_text(encoding='utf-8'))\n        document = results['documents'][name] = {\n            'source_sha256': hashlib.sha256(source_path.read_bytes()).hexdigest()}\n        for method in (('baseline', 'candidate') if index % 2 == 0 else ('candidate', 'baseline')):\n            run_cfg = deepcopy(cfg)\n            if method == 'candidate':\n                run_cfg['ai']['llm']['local']['args'] += NGRAM_ARGS\n            ai = LocalAI(run_cfg)\n            calls, streamed = [], []\n            chat, call = ai.chat, ai._call\n\n            def capture(what, spec, fn):\n                generation = call(what, spec, fn)\n                calls[-1]['generation'] = asdict(generation)\n                if generation.output_tokens is not None and generation.output_tokens >= spec.options['max_tokens']:\n                    raise ValueError('Output limit reached')\n                return generation\n\n            def recording_chat(llm_name, system, prompt, schema=None, on_text=None):\n                record = {'system': system, 'prompt': prompt, 'schema': schema}\n                calls.append(record)\n                print(f'{name} {method} call {len(calls)}', flush=True)\n                client = ai._client(ai.llm_specs['local'])\n                url = client.server_port_url()\n                response = client.http.post(url+'/apply-template', json={'messages': [\n                    {'role': 'system', 'content': system}, {'role': 'user', 'content': prompt}],\n                    'add_generation_prompt': True})\n                response.raise_for_status()\n                response = client.http.post(url+'/tokenize', json={'content': response.json()['prompt'], 'add_special': True})\n                response.raise_for_status()\n                count = len(response.json()['tokens'])\n                record['preflight_prompt_tokens'] = count\n                if count + ai.llm_specs['local'].options['max_tokens'] > (ai.llm_specs['local'].ctx or run_cfg['ai']['llamacpp']['ctx']):\n                    raise ValueError('Prompt plus reserved output exceeds context')\n                raw, model = chat(llm_name, system, prompt, schema, on_text=on_text)\n                record['output'] = raw\n                return raw, model\n\n            def progress(event):\n                if event['step'] == 'final':\n                    if 'delta' in event:\n                        streamed.append(event['delta'])\n                    else:\n                        streamed.clear()\n\n            ai._call, ai.chat = capture, recording_chat\n            try:\n                started = time.perf_counter()\n                ai._client(ai.llm_specs['local']).start()\n                load_s = time.perf_counter()-started\n                servers = manager.status()\n                summary, keywords, model, elapsed = summarize(source['pages'], 'local', ai, run_cfg, mode='sections', on_progress=progress)\n                if len(summary['sections']) < 2:\n                    raise ValueError('Sections path not exercised')\n                if ''.join(streamed) != calls[-1]['output']:\n                    raise ValueError('Streaming callback lost or duplicated text')\n                document[method] = {'summary': summary, 'keywords': keywords, 'model': model,\n                    'elapsed_s': elapsed, 'load_s': load_s, 'calls': calls, 'servers': servers,\n                    'stream_matches_response': True}\n                print(f'DONE {name} {method} {elapsed:.2f}s', flush=True)\n                save()\n            except Exception as exc:\n                document[method+'_failure'] = repr(exc)\n                save()\n                raise\n            finally:\n                ai.shutdown()\n        before, after = document['baseline'], document['candidate']\n        document['comparison'] = {\n            'reduction_pct': 100*(1-after['elapsed_s']/before['elapsed_s']),\n            'same_summary': before['summary'] == after['summary'],\n            'same_keywords': before['keywords'] == after['keywords'],\n            'same_requests_and_raw_responses': len(before['calls']) == len(after['calls']) and all(\n                all(a[k] == b[k] for k in ('system','prompt','schema','output'))\n                for a,b in zip(before['calls'], after['calls'])),\n        }\n        save()\n    return results\n\n\nif __name__ == '__main__':\n    parser = argparse.ArgumentParser(description=__doc__)\n    parser.add_argument('dest', type=Path)\n    parser.add_argument('--seed', type=int, default=42)\n    cli = parser.parse_args()\n    run(cli.dest, cli.seed)\n",
+  "seed": 42,
+  "platform": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+  "timing_scope": "Summary pipeline with token preflight and streaming callback; excludes loading/OCR/embedding/DB",
+  "baseline_settings": {
+    "summary": {
+      "chunk_chars": 6000,
+      "max_chars": 60000,
+      "key_points": "3~7",
+      "keywords": "5~10",
+      "sections": {
+        "min_chars": 1500,
+        "max_sections": 8,
+        "key_points": "2~4"
+      }
+    }
+  },
+  "llm": {
+    "name": "gemma-4-e2b:UD-Q4_K_XL",
+    "gguf": "hf://unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-UD-Q4_K_XL.gguf",
+    "think": false,
+    "args": [],
+    "options": {
+      "temperature": 0.2,
+      "max_tokens": 3072,
+      "seed": 42
+    }
+  },
+  "llamacpp": {
+    "server_bin": "",
+    "ctx": 8192,
+    "max_loaded": 1,
+    "startup_timeout": 600,
+    "extra_args": []
+  },
+  "candidate_args": [
+    "--spec-type",
+    "ngram-simple",
+    "--spec-ngram-simple-size-n",
+    "4",
+    "--spec-ngram-simple-size-m",
+    "8",
+    "--spec-draft-n-max",
+    "8"
+  ],
+  "code_sha256": {
+    "backend/app/services/summarize.py": "1b1b34819fe4dd907a8f643510aa1a974a2b9fb5920798b526635460a4cc4833",
+    "backend/app/services/ai.py": "801cdf6a4e4386d94e06065d570e18570dae6624652d5a59730e087cb9467396",
+    "bench/model_bench/backends.py": "454d9063f2239a03e554479a0e41f825a7813c946225c9ed74b126db0d4dcfc1",
+    "bench/compare_summary_ngram.py": "05f6d899ebf46098678d9ce8032dc21ebd916b917f5ee4a705638155c887e9f9"
+  },
+  "documents": {
+    "prd": {
+      "source_sha256": "fd1f376236f4a2cf5cb283401103445fa74984848606cc6b0e5c48e48072e170",
+      "baseline_failure": "PermissionError(1, 'Operation not permitted')"
+    }
+  }
+}

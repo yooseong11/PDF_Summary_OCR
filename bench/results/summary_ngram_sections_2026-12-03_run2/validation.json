@@ -1,0 +1,33 @@
+{
+  "scope": "One baseline and one candidate pipeline, seed42, architecture snapshot pages1-3, 2 real sections; original config limits unchanged.",
+  "baseline_s": 48.74165912499302,
+  "candidate_s": 47.3502969580004,
+  "reduction_pct": 2.854564641356616,
+  "same_final_summary": true,
+  "same_keywords": true,
+  "streaming_ok": true,
+  "semantic_review": "Codex inspected both full outputs and frozen source. Only section2 particles changed: IF-06에 관련됩니다 -> IF-06과 관련됩니다; NFR-10에 관련됩니다 -> NFR-10과 관련됩니다. No factual regression observed in this single case; preexisting PostgreSQL/current scope ambiguity remains in both.",
+  "changes": [
+    {
+      "section": 2,
+      "field": "key_points",
+      "before": [
+        "화면 계층에는 App, UploadCard/PdfPreview, Processing, SummaryView/KeywordView, DocumentList, api/client/messages 등의 구성요소가 정의되어 있습니다.",
+        "API 계층에는 main, documents 라우터, search 라우터, schemas/errors 등의 구성요소가 정의되어 있으며, 각 라우터는 IF-01~IF-05 또는 IF-06에 관련됩니다.",
+        "서비스 계층에는 extract(업로드 검증, OCR 추출), summarize(조각 요약, 최종 요약), search(청크 임베딩 색인, 유사도 검색), export(.txt/.pdf 생성) 등의 기능이 정의되어 있습니다.",
+        "AI 계층에는 LocalAI/FakeAI(모델 서버 실행 및 호출), models_cli(모델 준비 상태 확인 및 다운로드) 등의 구성요소가 포함되어 있습니다.",
+        "저장 계층에는 PostgreSQL 연결 풀 및 조회/저장 기능이 정의되어 있으며, 원본 파일은 data/uploads/에 저장됩니다.",
+        "설정 계층에는 config.yaml 및 .env 로딩(API 키, DATABASE_URL)이 정의되어 있으며, NFR-05, NFR-10에 관련됩니다."
+      ],
+      "after": [
+        "화면 계층에는 App, UploadCard/PdfPreview, Processing, SummaryView/KeywordView, DocumentList, api/client/messages 등의 구성요소가 정의되어 있습니다.",
+        "API 계층에는 main, documents 라우터, search 라우터, schemas/errors 등의 구성요소가 정의되어 있으며, 각 라우터는 IF-01~IF-05 또는 IF-06과 관련됩니다.",
+        "서비스 계층에는 extract(업로드 검증, OCR 추출), summarize(조각 요약, 최종 요약), search(청크 임베딩 색인, 유사도 검색), export(.txt/.pdf 생성) 등의 기능이 정의되어 있습니다.",
+        "AI 계층에는 LocalAI/FakeAI(모델 서버 실행 및 호출), models_cli(모델 준비 상태 확인 및 다운로드) 등의 구성요소가 포함되어 있습니다.",
+        "저장 계층에는 PostgreSQL 연결 풀 및 조회/저장 기능이 정의되어 있으며, 원본 파일은 data/uploads/에 저장됩니다.",
+        "설정 계층에는 config.yaml 및 .env 로딩(API 키, DATABASE_URL)이 정의되어 있으며, NFR-05, NFR-10과 관련됩니다."
+      ]
+    }
+  ],
+  "limits": "Single short-document pair; speed difference is exploratory and not statistically established."
+}

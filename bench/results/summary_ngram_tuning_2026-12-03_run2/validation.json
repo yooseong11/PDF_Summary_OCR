@@ -1,0 +1,36 @@
+{
+  "scope": "PRD snapshot, default summary, seed42, one current draft8 + one draft4 + one draft16 run; fresh servers; load excluded.",
+  "results": [
+    {
+      "variant": "baseline",
+      "seconds": 28.10658433399658,
+      "output_tokens": 694
+    },
+    {
+      "variant": "draft4",
+      "seconds": 24.23223091699765,
+      "output_tokens": 694
+    },
+    {
+      "variant": "draft16",
+      "seconds": 27.02357395800209,
+      "output_tokens": 694
+    }
+  ],
+  "comparison": {
+    "draft4": {
+      "reduction_pct": 13.784504623397687,
+      "same_summary": true,
+      "same_keywords": true,
+      "same_requests_and_raw_responses": true
+    },
+    "draft16": {
+      "reduction_pct": 3.8532265718411174,
+      "same_summary": true,
+      "same_keywords": true,
+      "same_requests_and_raw_responses": true
+    }
+  },
+  "quality": "All three requests, raw model responses, cleaned summaries and keywords are identical; all produce 694 tokens; final streaming text preserved.",
+  "decision": "draft4 is promising; single-document single-run exploratory timing only. No production settings changed, no commit/merge."
+}

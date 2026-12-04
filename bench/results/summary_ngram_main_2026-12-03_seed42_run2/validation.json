@@ -1,0 +1,50 @@
+{
+  "baseline_revision": "6bf07c1b7858d9e709b2882c4256e1139715e224",
+  "seed": 42,
+  "documents": [
+    {
+      "document": "architecture",
+      "baseline_s": 66.88914929099701,
+      "candidate_s": 62.366339791005885,
+      "reduction_pct": 6.761649008742698,
+      "same_summary": true,
+      "same_keywords": true,
+      "same_requests_and_raw_responses": true
+    },
+    {
+      "document": "scholarship",
+      "baseline_s": 50.595645458000945,
+      "candidate_s": 44.407893417002924,
+      "reduction_pct": 12.229811449158056,
+      "same_summary": true,
+      "same_keywords": true,
+      "same_requests_and_raw_responses": true
+    },
+    {
+      "document": "prd",
+      "baseline_s": 28.676474542000506,
+      "candidate_s": 26.821084915995016,
+      "reduction_pct": 6.470075752470983,
+      "same_summary": true,
+      "same_keywords": true,
+      "same_requests_and_raw_responses": true
+    }
+  ],
+  "total_baseline_s": 146.16126929099846,
+  "total_candidate_s": 133.59531812400382,
+  "total_reduction_pct": 8.597319404757343,
+  "quality": "All three pipelines: exact intermediate notes, final raw response, cleaned summary and keywords equal baseline. Both methods stream the final raw response without lost/duplicated text.",
+  "production_scope": "Only ai.llm.local.args added; model, prompts, splitting, output limits, OCR and embedding settings unchanged.",
+  "server_version": "version: 1.1.0 (build 12774, commit 171527522)\nbuilt with AppleClang 21.0.0.21000401 for Darwin arm64",
+  "checks": [
+    "backend/tests/test_services.py and test_local_ai.py: 19 passed",
+    "Python compile passed",
+    "git diff --check passed"
+  ],
+  "limits": [
+    "Single seed on three development snapshots; not a guarantee for all documents or hardware.",
+    "Model loading measured separately; extraction/OCR/embedding/DB excluded.",
+    "Default summary and its streaming path measured; sections mode and Windows CPU not benchmarked.",
+    "Requires llama-server with ngram-simple and the configured --spec-* options. Remove ai.llm.local.args to disable."
+  ]
+}

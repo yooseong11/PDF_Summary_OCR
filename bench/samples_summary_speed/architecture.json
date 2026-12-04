@@ -1,0 +1,646 @@
+{
+  "origin": "bench/results/summary_speed_architecture/source.json; cached extraction, not current implementation",
+  "pages": [
+    {
+      "page_no": 1,
+      "text": "[제목] PDF Brief AI 시스템 아키텍처정의서\n\n[본문] Nov 28, 2026 · @Team1\n\n[본문] DB 기준: 저장소는 PostgreSQL 16 + pgvector 로 정했습니다(ERD 문서 03_ERD). v0.05 소스는 아직 SQLite 를 쓰며, 전환 작업(ERD 9 장 MIG-01~09)은 구현 전입니다. 이 문서의 DB 관련 내용은 전환 후 구조이고, 그 밖의 내용과 실측값은 v0.05 실행 결과입니다.\n\n[제목] 1. 아키텍처 원칙\n\n[본문] 이 시스템의 기준은 역할 분리입니다. 화면은 흐름과 메시지만 맡고, 파일 검증·추출·요약·저장은 백엔드가 맡습니다. 모델은 설정 파일로 고르고, 모든 모델 호출은 AI 계층 한 곳을 거칩니다.\n\n[표]\n| 원칙 | 소스에서 구현된 방식 | 근거 |\n|---|---|---|\n| 텍스트 레이어 우선, 스캔 페이지만 OCR | extract.py:106-112 공백을 뺀 글자가 20 자 미만인 페이지만 이미지로 바꿔 OCR | FR-03, FR-04, 설계 결정 D3 |\n| 모델은 코드가 아니라 설정으로 교체 | config.yaml 의 ai.ocr / ai.llm / ai.embedding. OCR 은 위에서부터 사용 가능한 첫 모델(ai.py:111) | NFR-10, D7 |\n| 로컬 우선, 외부 전송은 고른 때만 | 기본값 local(App.tsx:29). ChatGPT 는 키가 있을 때만 선택 가능(UploadCard.tsx:64), 선택하면 MSG-07 | NFR-05, NFR-07 |\n| 모델 호출은 하나씩, 제한 시간 둠 | LocalAI lock(ai.py:100), timeout_s 600 초 초과 → AITimeout(ai.py:103) → MSG-04 | NFR-02, NFR-03, D7 |\n| LLM 출력은 형식으로 강제, 사실은 코드로 계산 | JSON 스키마 강제 + 깨지면 1 회 재요청(summarize.py:144). 키워드 쪽 번호는 원문에서 직접 찾음(summarize.py:96) | FR-05, FR-06, D10 |\n| 오류는 한 형식, 문구 변환은 한 곳 | 백엔드 AppError → {\"error\": {code, msg_id}}(errors.py:20), 화면 toApiError(client.ts:25) | FR-15 |\n| 모델 없이도 전 구간 확인 | FakeAI(ai.py:171), PDFBRIEF_FAKE_AI=1. 자동 테스트는 모두 이 모드 | 설계 결정 D11 |\n\n[본문] PDF Brief AI 시스템 아키텍처정의서  ·  1 / 10",
+      "source": "text_layer",
+      "blocks": [
+        {
+          "type": "title",
+          "text": "PDF Brief AI 시스템 아키텍처정의서",
+          "bbox": [
+            118,
+            95,
+            587,
+            124
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Nov 28, 2026 · @Team1",
+          "bbox": [
+            118,
+            135,
+            309,
+            153
+          ]
+        },
+        {
+          "type": "text",
+          "text": "DB 기준: 저장소는 PostgreSQL 16 + pgvector 로 정했습니다(ERD 문서 03_ERD). v0.05 소스는 아직 SQLite 를 쓰며, 전환 작업(ERD 9 장 MIG-01~09)은 구현 전입니다. 이 문서의 DB 관련 내용은 전환 후 구조이고, 그 밖의 내용과 실측값은 v0.05 실행 결과입니다.",
+          "bbox": [
+            118,
+            173,
+            865,
+            233
+          ]
+        },
+        {
+          "type": "title",
+          "text": "1. 아키텍처 원칙",
+          "bbox": [
+            118,
+            259,
+            292,
+            282
+          ]
+        },
+        {
+          "type": "text",
+          "text": "이 시스템의 기준은 역할 분리입니다. 화면은 흐름과 메시지만 맡고, 파일 검증·추출·요약·저장은 백엔드가 맡습니다. 모델은 설정 파일로 고르고, 모든 모델 호출은 AI 계층 한 곳을 거칩니다.",
+          "bbox": [
+            118,
+            295,
+            855,
+            336
+          ]
+        },
+        {
+          "type": "table",
+          "text": "| 원칙 | 소스에서 구현된 방식 | 근거 |\n|---|---|---|\n| 텍스트 레이어 우선, 스캔 페이지만 OCR | extract.py:106-112 공백을 뺀 글자가 20 자 미만인 페이지만 이미지로 바꿔 OCR | FR-03, FR-04, 설계 결정 D3 |\n| 모델은 코드가 아니라 설정으로 교체 | config.yaml 의 ai.ocr / ai.llm / ai.embedding. OCR 은 위에서부터 사용 가능한 첫 모델(ai.py:111) | NFR-10, D7 |\n| 로컬 우선, 외부 전송은 고른 때만 | 기본값 local(App.tsx:29). ChatGPT 는 키가 있을 때만 선택 가능(UploadCard.tsx:64), 선택하면 MSG-07 | NFR-05, NFR-07 |\n| 모델 호출은 하나씩, 제한 시간 둠 | LocalAI lock(ai.py:100), timeout_s 600 초 초과 → AITimeout(ai.py:103) → MSG-04 | NFR-02, NFR-03, D7 |\n| LLM 출력은 형식으로 강제, 사실은 코드로 계산 | JSON 스키마 강제 + 깨지면 1 회 재요청(summarize.py:144). 키워드 쪽 번호는 원문에서 직접 찾음(summarize.py:96) | FR-05, FR-06, D10 |\n| 오류는 한 형식, 문구 변환은 한 곳 | 백엔드 AppError → {\"error\": {code, msg_id}}(errors.py:20), 화면 toApiError(client.ts:25) | FR-15 |\n| 모델 없이도 전 구간 확인 | FakeAI(ai.py:171), PDFBRIEF_FAKE_AI=1. 자동 테스트는 모두 이 모드 | 설계 결정 D11 |",
+          "bbox": [
+            118,
+            348,
+            883,
+            707
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PDF Brief AI 시스템 아키텍처정의서  ·  1 / 10",
+          "bbox": [
+            614,
+            936,
+            888,
+            954
+          ]
+        }
+      ],
+      "ocr_regions": 0,
+      "blank": false
+    },
+    {
+      "page_no": 2,
+      "text": "[제목] 2. 아키텍처 구성도\n\n[본문] 그림 1. 시스템 구성도 · 소스 v0.05 기준\n\n[본문] 사용자 요청은 React 화면 → Axios 공통 인스턴스 → Vite 프록시를 거쳐 FastAPI 로 갑니다. 백엔드 안에서는 라우터가 서비스를 부르고, 모델이 필요한 서비스(추출·요약·검색)는 모두 AI 계층을 거쳐 llama-server 또는 ChatGPT 를 호출합니다. 실행 범위를 코드로 막는 곳은 업로드 검증(extract.py)과 AI 계층(호출 직렬화·제한 시간) 두 곳입니다.\n\n[제목] 3. 구성요소 정의\n\n[본문] 계층별 구성요소와 소스 위치입니다. 줄 번호는 소스코드추적표와 같은 v0.05 기준입니다.\n\n[표]\n| 계층 | 구성요소 | 역할 | 소스 위치 | 관련 요구사항 |\n|---|---|---|---|---|\n| 화면 | App | 화면 흐름(업로드 → 처리 중 → 결과), 다시 시도, 저장 결과 열기 | frontend/src/App.tsx | FR-09, FR-13 |\n\n[본문] PDF Brief AI 시스템 아키텍처정의서  ·  2 / 10",
+      "source": "text_layer",
+      "blocks": [
+        {
+          "type": "title",
+          "text": "2. 아키텍처 구성도",
+          "bbox": [
+            118,
+            94,
+            314,
+            117
+          ]
+        },
+        {
+          "type": "text",
+          "text": "그림 1. 시스템 구성도 · 소스 v0.05 기준",
+          "bbox": [
+            369,
+            583,
+            637,
+            601
+          ]
+        },
+        {
+          "type": "text",
+          "text": "사용자 요청은 React 화면 → Axios 공통 인스턴스 → Vite 프록시를 거쳐 FastAPI 로 갑니다. 백엔드 안에서는 라우터가 서비스를 부르고, 모델이 필요한 서비스(추출·요약·검색)는 모두 AI 계층을 거쳐 llama-server 또는 ChatGPT 를 호출합니다. 실행 범위를 코드로 막는 곳은 업로드 검증(extract.py)과 AI 계층(호출 직렬화·제한 시간) 두 곳입니다.",
+          "bbox": [
+            118,
+            619,
+            886,
+            705
+          ]
+        },
+        {
+          "type": "title",
+          "text": "3. 구성요소 정의",
+          "bbox": [
+            118,
+            731,
+            292,
+            754
+          ]
+        },
+        {
+          "type": "text",
+          "text": "계층별 구성요소와 소스 위치입니다. 줄 번호는 소스코드추적표와 같은 v0.05 기준입니다.",
+          "bbox": [
+            118,
+            768,
+            809,
+            785
+          ]
+        },
+        {
+          "type": "table",
+          "text": "| 계층 | 구성요소 | 역할 | 소스 위치 | 관련 요구사항 |\n|---|---|---|---|---|\n| 화면 | App | 화면 흐름(업로드 → 처리 중 → 결과), 다시 시도, 저장 결과 열기 | frontend/src/App.tsx | FR-09, FR-13 |",
+          "bbox": [
+            118,
+            796,
+            883,
+            891
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PDF Brief AI 시스템 아키텍처정의서  ·  2 / 10",
+          "bbox": [
+            614,
+            936,
+            888,
+            954
+          ]
+        }
+      ],
+      "ocr_regions": 0,
+      "blank": false
+    },
+    {
+      "page_no": 3,
+      "text": "[표]\n| 계층 | 구성요소 | 역할 | 소스 위치 | 관련 요구사항 |\n|---|---|---|---|---|\n| 화면 | UploadCard · PdfPreview | 파일 선택·끌어 놓기, LLM 선택, 미리보기 | components/UploadCard.tsx, PdfPreview.tsx, lib/pdf.ts | FR-01, FR-02, FR-07 |\n| 화면 | Processing | 단계·경과 시간, 오류·다시 시도 | components/Processing.tsx | FR-09, FR-15 |\n| 화면 | SummaryView · KeywordView | 요약 결과, 다운로드, 키워드 하이라이트·이동 | components/SummaryView.tsx, KeywordView.tsx, Highlighted.tsx, lib/keywords.ts | FR-06, FR-08, FR-10, FR-11 |\n| 화면 | DocumentList | 목록·키워드 검색·유사 문서 검색 | components/DocumentList.tsx | FR-13, FR-14 |\n| 화면 | api/client · messages | Axios 공통 인스턴스, 오류 → MSG-01~08 | api/client.ts, messages.ts | FR-15 |\n| API | main | 앱 생성, 요청 로그, 오류 처리기, /api/config | backend/app/main.py | FR-15, NFR-08 |\n| API | documents 라우터 | IF-01 ~ IF-05, 원본 파일 | app/routers/documents.py | IF-01~05 |\n| API | search 라우터 | IF-06, 재색인 | app/routers/search.py | IF-06 |\n| API | schemas · errors | 요청·응답 형식, 오류 종류와 MSG 매핑 | app/schemas.py, app/errors.py | IF-01~06, FR- 15 |\n| 서비스 | extract | 업로드 검증, 텍스트 레이어·OCR 추출 | app/services/extract.py | FR-01, 03, 04, NFR-06 |\n| 서비스 | summarize | 조각 요약 → 최종 요약, 키워드·분류·쪽 | app/services/summarize.py | FR-05, FR-06 |\n| 서비스 | search | 청크 임베딩 색인, 유사도 검색 | app/services/search.py | FR-14 |\n| 서비스 | export | .txt / .pdf 생성 | app/services/export.py | FR-10, FR-11 |\n| AI | LocalAI · FakeAI | 모델 서버 실행·호출, 직렬화, 제한 시간, 상태 보고 | app/services/ai.py, bench/model_bench | FR-07, NFR- 02, NFR-10 |\n| AI | models_cli | 모델 준비 상태 확인·다운로드 | app/models_cli.py | NFR-10 |\n| 저장 | db | PostgreSQL 연결 풀과 조회·저장 (psycopg 3). 원본 파일은 data/uploads/ | app/db.py → PostgreSQL DB pdfbrief (전환 전: SQLite data/pdfbrief.db) | FR-12, FR-14 |\n| 설정 | config | config.yaml · .env 로딩 (API 키, DATABASE_URL) | app/config.py, config.yaml, .env | NFR-05, NFR- 10 |\n\n[본문] PDF Brief AI 시스템 아키텍처정의서  ·  3 / 10",
+      "source": "text_layer",
+      "blocks": [
+        {
+          "type": "table",
+          "text": "| 계층 | 구성요소 | 역할 | 소스 위치 | 관련 요구사항 |\n|---|---|---|---|---|\n| 화면 | UploadCard · PdfPreview | 파일 선택·끌어 놓기, LLM 선택, 미리보기 | components/UploadCard.tsx, PdfPreview.tsx, lib/pdf.ts | FR-01, FR-02, FR-07 |\n| 화면 | Processing | 단계·경과 시간, 오류·다시 시도 | components/Processing.tsx | FR-09, FR-15 |\n| 화면 | SummaryView · KeywordView | 요약 결과, 다운로드, 키워드 하이라이트·이동 | components/SummaryView.tsx, KeywordView.tsx, Highlighted.tsx, lib/keywords.ts | FR-06, FR-08, FR-10, FR-11 |\n| 화면 | DocumentList | 목록·키워드 검색·유사 문서 검색 | components/DocumentList.tsx | FR-13, FR-14 |\n| 화면 | api/client · messages | Axios 공통 인스턴스, 오류 → MSG-01~08 | api/client.ts, messages.ts | FR-15 |\n| API | main | 앱 생성, 요청 로그, 오류 처리기, /api/config | backend/app/main.py | FR-15, NFR-08 |\n| API | documents 라우터 | IF-01 ~ IF-05, 원본 파일 | app/routers/documents.py | IF-01~05 |\n| API | search 라우터 | IF-06, 재색인 | app/routers/search.py | IF-06 |\n| API | schemas · errors | 요청·응답 형식, 오류 종류와 MSG 매핑 | app/schemas.py, app/errors.py | IF-01~06, FR- 15 |\n| 서비스 | extract | 업로드 검증, 텍스트 레이어·OCR 추출 | app/services/extract.py | FR-01, 03, 04, NFR-06 |\n| 서비스 | summarize | 조각 요약 → 최종 요약, 키워드·분류·쪽 | app/services/summarize.py | FR-05, FR-06 |\n| 서비스 | search | 청크 임베딩 색인, 유사도 검색 | app/services/search.py | FR-14 |\n| 서비스 | export | .txt / .pdf 생성 | app/services/export.py | FR-10, FR-11 |\n| AI | LocalAI · FakeAI | 모델 서버 실행·호출, 직렬화, 제한 시간, 상태 보고 | app/services/ai.py, bench/model_bench | FR-07, NFR- 02, NFR-10 |\n| AI | models_cli | 모델 준비 상태 확인·다운로드 | app/models_cli.py | NFR-10 |\n| 저장 | db | PostgreSQL 연결 풀과 조회·저장 (psycopg 3). 원본 파일은 data/uploads/ | app/db.py → PostgreSQL DB pdfbrief (전환 전: SQLite data/pdfbrief.db) | FR-12, FR-14 |\n| 설정 | config | config.yaml · .env 로딩 (API 키, DATABASE_URL) | app/config.py, config.yaml, .env | NFR-05, NFR- 10 |",
+          "bbox": [
+            118,
+            91,
+            883,
+            868
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PDF Brief AI 시스템 아키텍처정의서  ·  3 / 10",
+          "bbox": [
+            614,
+            936,
+            888,
+            954
+          ]
+        }
+      ],
+      "ocr_regions": 0,
+      "blank": false
+    },
+    {
+      "page_no": 4,
+      "text": "[제목] 3.1 기술 스택\n\n[표]\n| 영역 | 기술 | 버전·값 |\n|---|---|---|\n| 프론트엔드 | React + TypeScript + Vite, Axios, pdf.js | React 19.3 · TypeScript 7.0 · Vite 8.4 · Axios 1.21 · pdfjs-dist 6.5, 포트 3000 |\n| 백엔드 | Python FastAPI + uvicorn, uv | Python ≥3.10 (실행 확인 3.12.9) · FastAPI ≥0.115, 포트 8000 (127.0.0.1) |\n| 추출 | PyMuPDF, Pillow | PyMuPDF ≥1.24 · 렌더 150dpi · 긴 변 1600px |\n| DB | PostgreSQL 16 + pgvector(0.5 이상) · pg_trgm, 드라이버 psycopg 3 | DB pdfbrief, 127.0.0.1:5432, 접속 정보 .env DATABASE_URL. 실행 PC 는 Docker 이미지 pgvector/pgvector:pg16 권장. 유사도는 pgvector 코사인 거리(<=>) |\n| 모델 서빙 | llama.cpp llama-server (백엔드가 자동 실행·종료) | 실행 PC: Vulkan 빌드, AMD Radeon 내장 GPU |\n| 외부 API(선택) | OpenAI API | gpt-4o-mini, OPENAI_API_KEY 필요 |\n| 테스트 | pytest, vitest, playwright-core(설치된 Chrome) | pytest 32 · vitest 10 · 화면 스모크 23 |\n\n[제목] 3.2 모델 구성\n\n[본문] 모델은 config.yaml 에만 적혀 있습니다. 아래 상태 열은 2026-11-28 실행 PC 에서 models_cli status 로 확인한 값입니다.\n\n[표]\n| 역할 | 모델 | 선택 규칙 | 실행 PC 상태 |\n|---|---|---|---|\n| OCR 1 순위 | Unlimited-OCR-2 AD-Q6_K + mmproj F16 | 전용(패치) llama-server 빌드가 있을 때만 | ✗ 전용 빌드 없음 |\n| OCR 2 순위 | Gemma 4 E2B-it UD-Q4_K_XL + mmproj (비전) | 1 순위를 쓸 수 없으면 자동 사용 | ✓ 사용 중 |\n|  | 요약 LLM (local) Gemma 4 E2B-it UD-Q4_K_XL, thinking 끔 | 화면 기본값 | ✓ |\n| 요약 LLM (openai) | ChatGPT gpt-4o-mini | .env 에 키가 있을 때만 선택 가능 | ✗ 키 없음 |\n| 임베딩 | bge-m3 Q8_0 (1024 차원) | 요약 후 자동 색인, 유사 문서 검색 | ✓ |\n\n[본문] PDF Brief AI 시스템 아키텍처정의서  ·  4 / 10",
+      "source": "text_layer",
+      "blocks": [
+        {
+          "type": "title",
+          "text": "3.1 기술 스택",
+          "bbox": [
+            118,
+            94,
+            239,
+            113
+          ]
+        },
+        {
+          "type": "table",
+          "text": "| 영역 | 기술 | 버전·값 |\n|---|---|---|\n| 프론트엔드 | React + TypeScript + Vite, Axios, pdf.js | React 19.3 · TypeScript 7.0 · Vite 8.4 · Axios 1.21 · pdfjs-dist 6.5, 포트 3000 |\n| 백엔드 | Python FastAPI + uvicorn, uv | Python ≥3.10 (실행 확인 3.12.9) · FastAPI ≥0.115, 포트 8000 (127.0.0.1) |\n| 추출 | PyMuPDF, Pillow | PyMuPDF ≥1.24 · 렌더 150dpi · 긴 변 1600px |\n| DB | PostgreSQL 16 + pgvector(0.5 이상) · pg_trgm, 드라이버 psycopg 3 | DB pdfbrief, 127.0.0.1:5432, 접속 정보 .env DATABASE_URL. 실행 PC 는 Docker 이미지 pgvector/pgvector:pg16 권장. 유사도는 pgvector 코사인 거리(<=>) |\n| 모델 서빙 | llama.cpp llama-server (백엔드가 자동 실행·종료) | 실행 PC: Vulkan 빌드, AMD Radeon 내장 GPU |\n| 외부 API(선택) | OpenAI API | gpt-4o-mini, OPENAI_API_KEY 필요 |\n| 테스트 | pytest, vitest, playwright-core(설치된 Chrome) | pytest 32 · vitest 10 · 화면 스모크 23 |",
+          "bbox": [
+            118,
+            124,
+            883,
+            483
+          ]
+        },
+        {
+          "type": "title",
+          "text": "3.2 모델 구성",
+          "bbox": [
+            118,
+            523,
+            239,
+            543
+          ]
+        },
+        {
+          "type": "text",
+          "text": "모델은 config.yaml 에만 적혀 있습니다. 아래 상태 열은 2026-11-28 실행 PC 에서 models_cli status 로 확인한 값입니다.",
+          "bbox": [
+            118,
+            554,
+            850,
+            595
+          ]
+        },
+        {
+          "type": "table",
+          "text": "| 역할 | 모델 | 선택 규칙 | 실행 PC 상태 |\n|---|---|---|---|\n| OCR 1 순위 | Unlimited-OCR-2 AD-Q6_K + mmproj F16 | 전용(패치) llama-server 빌드가 있을 때만 | ✗ 전용 빌드 없음 |\n| OCR 2 순위 | Gemma 4 E2B-it UD-Q4_K_XL + mmproj (비전) | 1 순위를 쓸 수 없으면 자동 사용 | ✓ 사용 중 |\n|  | 요약 LLM (local) Gemma 4 E2B-it UD-Q4_K_XL, thinking 끔 | 화면 기본값 | ✓ |\n| 요약 LLM (openai) | ChatGPT gpt-4o-mini | .env 에 키가 있을 때만 선택 가능 | ✗ 키 없음 |\n| 임베딩 | bge-m3 Q8_0 (1024 차원) | 요약 후 자동 색인, 유사 문서 검색 | ✓ |",
+          "bbox": [
+            118,
+            607,
+            883,
+            871
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PDF Brief AI 시스템 아키텍처정의서  ·  4 / 10",
+          "bbox": [
+            614,
+            936,
+            888,
+            954
+          ]
+        }
+      ],
+      "ocr_regions": 0,
+      "blank": false
+    },
+    {
+      "page_no": 5,
+      "text": "[제목] 4. 데이터 구조\n\n[제목] 4.1 저장 구조 (PostgreSQL)\n\n[본문] 문서 하나에 페이지·요약·키워드·청크가 달립니다. 문서를 지우면 나머지도 함께 지워집니다(ON DELETE CASCADE). 컬럼별 타입·제약·인덱스와 참고 DDL 은 ERD 문서에 있습니다.\n\n[표]\n| 테이블 | 키 | 주요 컬럼 | 관계 |\n|---|---|---|---|\n| documents | id (BIGINT IDENTITY) | file_name, stored_path, file_size, file_type(pdf/image), page_count, ocr_used(BOOLEAN), ocr_model, extract_s, created_at(TIMESTAMPTZ) | — |\n| pages | (document_id, page_no) | text, source(text_layer/ocr) | documents 1─1..N |\n| summaries | document_id | overview, key_points(JSONB), conclusion, llm(local/openai), llm_model, elapsed_s, created_at | documents 1─0..1 (다시 요약하면 덮어씀) |\n| keywords | (document_id, idx) | word, category, pages(INTEGER[] 쪽 번호 배열) | documents 1─0..N |\n| chunks | (document_id, idx) | page_no, text, model, embedding(VECTOR(1024)) | documents 1─0..N (임베딩 모델별) |\n\n[본문] 검색은 DB 가 맡습니다. 목록 검색(IF-03)은 ILIKE 와 pg_trgm GIN 인덱스, 유사 문서 검색(IF-06)은 pgvector 코사인 거리와 HNSW 인덱스를 씁니다. 지금(v0.05)은 청크 벡터를 모두 읽어 numpy 로 계산합니다.\n\n[제목] 4.2 API 인터페이스\n\n[본문] 요구사항 정의서 IF-01 ~ 06 을 그대로 구현했고, 화면 운영에 필요한 API 4 개를 더했습니다(표 아래쪽).\n\n[표]\n| ID | 메서드 · 경로 | 요청 | 응답 | 소스 |\n|---|---|---|---|---|\n| IF-01 | POST /api/documents | file (multipart) | document_id, file_name, page_count, ocr_used, ocr_pages, extract_s | documents.py:35 |\n| IF-02 | POST /api/documents/{id}/s ummary | {\"llm\": \"local\" \\| \"openai\"} (\"ollama\" = local) | summary{overview, key_points[], conclusion}, keywords[{word, category, pages}], llm, llm_model, elapsed_s | documents.py:55 |\n\n[본문] PDF Brief AI 시스템 아키텍처정의서  ·  5 / 10",
+      "source": "text_layer",
+      "blocks": [
+        {
+          "type": "title",
+          "text": "4. 데이터 구조",
+          "bbox": [
+            118,
+            94,
+            270,
+            117
+          ]
+        },
+        {
+          "type": "title",
+          "text": "4.1 저장 구조 (PostgreSQL)",
+          "bbox": [
+            118,
+            137,
+            363,
+            157
+          ]
+        },
+        {
+          "type": "text",
+          "text": "문서 하나에 페이지·요약·키워드·청크가 달립니다. 문서를 지우면 나머지도 함께 지워집니다(ON DELETE CASCADE). 컬럼별 타입·제약·인덱스와 참고 DDL 은 ERD 문서에 있습니다.",
+          "bbox": [
+            118,
+            168,
+            853,
+            209
+          ]
+        },
+        {
+          "type": "table",
+          "text": "| 테이블 | 키 | 주요 컬럼 | 관계 |\n|---|---|---|---|\n| documents | id (BIGINT IDENTITY) | file_name, stored_path, file_size, file_type(pdf/image), page_count, ocr_used(BOOLEAN), ocr_model, extract_s, created_at(TIMESTAMPTZ) | — |\n| pages | (document_id, page_no) | text, source(text_layer/ocr) | documents 1─1..N |\n| summaries | document_id | overview, key_points(JSONB), conclusion, llm(local/openai), llm_model, elapsed_s, created_at | documents 1─0..1 (다시 요약하면 덮어씀) |\n| keywords | (document_id, idx) | word, category, pages(INTEGER[] 쪽 번호 배열) | documents 1─0..N |\n| chunks | (document_id, idx) | page_no, text, model, embedding(VECTOR(1024)) | documents 1─0..N (임베딩 모델별) |",
+          "bbox": [
+            118,
+            220,
+            883,
+            524
+          ]
+        },
+        {
+          "type": "text",
+          "text": "검색은 DB 가 맡습니다. 목록 검색(IF-03)은 ILIKE 와 pg_trgm GIN 인덱스, 유사 문서 검색(IF-06)은 pgvector 코사인 거리와 HNSW 인덱스를 씁니다. 지금(v0.05)은 청크 벡터를 모두 읽어 numpy 로 계산합니다.",
+          "bbox": [
+            118,
+            558,
+            883,
+            621
+          ]
+        },
+        {
+          "type": "title",
+          "text": "4.2 API 인터페이스",
+          "bbox": [
+            118,
+            641,
+            289,
+            660
+          ]
+        },
+        {
+          "type": "text",
+          "text": "요구사항 정의서 IF-01 ~ 06 을 그대로 구현했고, 화면 운영에 필요한 API 4 개를 더했습니다(표 아래쪽).",
+          "bbox": [
+            118,
+            672,
+            852,
+            713
+          ]
+        },
+        {
+          "type": "table",
+          "text": "| ID | 메서드 · 경로 | 요청 | 응답 | 소스 |\n|---|---|---|---|---|\n| IF-01 | POST /api/documents | file (multipart) | document_id, file_name, page_count, ocr_used, ocr_pages, extract_s | documents.py:35 |\n| IF-02 | POST /api/documents/{id}/s ummary | {\"llm\": \"local\" \\| \"openai\"} (\"ollama\" = local) | summary{overview, key_points[], conclusion}, keywords[{word, category, pages}], llm, llm_model, elapsed_s | documents.py:55 |",
+          "bbox": [
+            118,
+            723,
+            883,
+            905
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PDF Brief AI 시스템 아키텍처정의서  ·  5 / 10",
+          "bbox": [
+            614,
+            936,
+            888,
+            954
+          ]
+        }
+      ],
+      "ocr_regions": 0,
+      "blank": false
+    },
+    {
+      "page_no": 6,
+      "text": "[표]\n| ID | 메서드 · 경로 | 요청 | 응답 | 소스 |\n|---|---|---|---|---|\n| IF-03 | GET /api/documents | q, page | items[{document_id, file_name, created_at, page_count, keywords, summarized}], total, page, page_size | documents.py:71 |\n| IF-04 | GET /api/documents/{id} | — | 문서 정보, text, pages[], summary, keywords, llm, llm_model | documents.py:85 |\n| IF-05 | GET /api/documents/{id}/d ownload | format = txt \\| pdf | 파일 (원본명_summary.txt\\|pdf, UTF-8 파일명) | documents.py:109 |\n| IF-06 | GET /api/search/similar | q 또는 document_id, top_k(1~50) | items[{document_id, file_name, created_at, keywords, score}], indexed_documents | search.py:14 |\n| 추가 | GET /api/documents/{id}/fil e | — | 원본 파일 (저장 결과를 열 때 미리보기) | documents.py:98 |\n| 추가 | GET /api/config | — | 업로드 제한, 허용 확장자, AI 제한 시간, 모델별 준비 상태 | main.py:88 |\n| 추가 | POST /api/search/reindex | — | 색인이 없는 문서를 현재 임베딩 모델로 색인 | search.py:27 |\n| 추가 | GET /api/health | — | {\"status\": \"ok\"} | main.py:100 |\n\n[제목] 4.3 오류 응답\n\n[본문] 모든 오류는 {\"error\": {\"code\", \"msg_id\", \"message\", \"detail\"}} 한 형식입니다. 화면은 msg_id 로 화면 정의서의 문구를 고릅니다.\n\n[표]\n| code | HTTP | msg_id | 발생 조건 | 소스 |\n|---|---|---|---|---|\n| INVALID_FILE_TYPE | 415 | MSG-01 | 허용 밖 확장자, 빈 파일, 파일 서명 불일치 | extract.py:37-49 |\n| FILE_TOO_LARGE | 413 | MSG-02 | upload.max_mb(20MB) 초과 | extract.py:40 |\n| EXTRACT_FAILED | 422 | MSG-03 | PDF·이미지를 열 수 없음, 암호 PDF, 추출된 글자 없음 | extract.py:97-128 |\n| AI_FAILED | 502 | MSG-04 | 모델 호출 실패, LLM JSON 을 2 회 모두 해석 못 함 | ai.py:105, summarize.py:154 |\n| AI_TIMEOUT | 504 | MSG-04 | AI 호출 1 회가 timeout_s(600 초) 초과 | ai.py:103 |\n\n[본문] PDF Brief AI 시스템 아키텍처정의서  ·  6 / 10",
+      "source": "text_layer",
+      "blocks": [
+        {
+          "type": "table",
+          "text": "| ID | 메서드 · 경로 | 요청 | 응답 | 소스 |\n|---|---|---|---|---|\n| IF-03 | GET /api/documents | q, page | items[{document_id, file_name, created_at, page_count, keywords, summarized}], total, page, page_size | documents.py:71 |\n| IF-04 | GET /api/documents/{id} | — | 문서 정보, text, pages[], summary, keywords, llm, llm_model | documents.py:85 |\n| IF-05 | GET /api/documents/{id}/d ownload | format = txt \\| pdf | 파일 (원본명_summary.txt\\|pdf, UTF-8 파일명) | documents.py:109 |\n| IF-06 | GET /api/search/similar | q 또는 document_id, top_k(1~50) | items[{document_id, file_name, created_at, keywords, score}], indexed_documents | search.py:14 |\n| 추가 | GET /api/documents/{id}/fil e | — | 원본 파일 (저장 결과를 열 때 미리보기) | documents.py:98 |\n| 추가 | GET /api/config | — | 업로드 제한, 허용 확장자, AI 제한 시간, 모델별 준비 상태 | main.py:88 |\n| 추가 | POST /api/search/reindex | — | 색인이 없는 문서를 현재 임베딩 모델로 색인 | search.py:27 |\n| 추가 | GET /api/health | — | {\"status\": \"ok\"} | main.py:100 |",
+          "bbox": [
+            118,
+            91,
+            883,
+            578
+          ]
+        },
+        {
+          "type": "title",
+          "text": "4.3 오류 응답",
+          "bbox": [
+            118,
+            618,
+            239,
+            637
+          ]
+        },
+        {
+          "type": "text",
+          "text": "모든 오류는 {\"error\": {\"code\", \"msg_id\", \"message\", \"detail\"}} 한 형식입니다. 화면은 msg_id 로 화면 정의서의 문구를 고릅니다.",
+          "bbox": [
+            118,
+            649,
+            847,
+            690
+          ]
+        },
+        {
+          "type": "table",
+          "text": "| code | HTTP | msg_id | 발생 조건 | 소스 |\n|---|---|---|---|---|\n| INVALID_FILE_TYPE | 415 | MSG-01 | 허용 밖 확장자, 빈 파일, 파일 서명 불일치 | extract.py:37-49 |\n| FILE_TOO_LARGE | 413 | MSG-02 | upload.max_mb(20MB) 초과 | extract.py:40 |\n| EXTRACT_FAILED | 422 | MSG-03 | PDF·이미지를 열 수 없음, 암호 PDF, 추출된 글자 없음 | extract.py:97-128 |\n| AI_FAILED | 502 | MSG-04 | 모델 호출 실패, LLM JSON 을 2 회 모두 해석 못 함 | ai.py:105, summarize.py:154 |\n| AI_TIMEOUT | 504 | MSG-04 | AI 호출 1 회가 timeout_s(600 초) 초과 | ai.py:103 |",
+          "bbox": [
+            118,
+            700,
+            883,
+            907
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PDF Brief AI 시스템 아키텍처정의서  ·  6 / 10",
+          "bbox": [
+            614,
+            936,
+            888,
+            954
+          ]
+        }
+      ],
+      "ocr_regions": 0,
+      "blank": false
+    },
+    {
+      "page_no": 7,
+      "text": "[표]\n| code | HTTP | msg_id | 발생 조건 | 소스 |\n|---|---|---|---|---|\n| AI_UNAVAILABLE | 503 | MSG-04 | 모델 파일·서버 없음, 키 없음 | ai.py:98, :116 |\n| NOT_FOUND | 404 | — | 없는 문서 | documents.py:27 |\n| BAD_REQUEST | 400 | — | 요약 전 다운로드, 유사 검색어 없음 | documents.py:114, search.py:18 |\n| VALIDATION / INTERNAL | 422 / 500 | — | 요청 형식 오류 / 처리하지 못한 예외 | main.py:76, :81 |\n| (응답 없음) | — | MSG-05 | 백엔드가 꺼짐, 프록시 502~504(오류 본문 없음) | client.ts:33 |\n\n[제목] 5. 정책·설정값\n\n[제목] 5.1 설정값 (config.yaml)\n\n[본문] 설정을 바꾸면 백엔드를 다시 시작해야 적용됩니다. 화면은 시작할 때 /api/config 로 업로드 제한과 제한 시간을 받아 씁니다.\n\n[표]\n| 키 | 값 | 의미 | 요구사항 |\n|---|---|---|---|\n| upload.max_mb | 20 | 업로드 최대 크기 | FR-01 |\n| upload.allowed_exts | .pdf .png .jpg .jpeg .tif . tiff | 허용 확장자 (.doc/.hwp 없음 → GAP-01) | FR-01 |\n| extract.min_text_chars | 20 | 이보다 짧은 페이지는 스캔으로 보고 OCR | FR-04 |\n| extract.render_dpi / max_side | 150 / 1600 | OCR 이미지 해상도·최대 변(px) | FR-04 |\n| extract.max_pages | 50 | 문서당 처리 최대 쪽수 (초과분은 버림 → DF-02) | FR-03 |\n| ai.timeout_s | 600 | AI 호출 1 회 제한 시간(초) | NFR-02 |\n| ai.llamacpp.ctx / max_loaded | 8192 / 1 | 모델 문맥 길이 / 동시에 띄울 모델 수 | NFR-03 |\n| ai.llamacpp.extra_args | [] (CPU 전용: [\"- ngl\",\"0\"]) | llama-server 추가 인수 | NFR-03 |\n| summary.chunk_chars / max_chars | 6000 / 60000 | 분할 요약 기준 / 요약에 쓰는 최대 글자 (분할 경로 미적용 → DF-03) | FR-06 |\n\n[본문] PDF Brief AI 시스템 아키텍처정의서  ·  7 / 10",
+      "source": "text_layer",
+      "blocks": [
+        {
+          "type": "table",
+          "text": "| code | HTTP | msg_id | 발생 조건 | 소스 |\n|---|---|---|---|---|\n| AI_UNAVAILABLE | 503 | MSG-04 | 모델 파일·서버 없음, 키 없음 | ai.py:98, :116 |\n| NOT_FOUND | 404 | — | 없는 문서 | documents.py:27 |\n| BAD_REQUEST | 400 | — | 요약 전 다운로드, 유사 검색어 없음 | documents.py:114, search.py:18 |\n| VALIDATION / INTERNAL | 422 / 500 | — | 요청 형식 오류 / 처리하지 못한 예외 | main.py:76, :81 |\n| (응답 없음) | — | MSG-05 | 백엔드가 꺼짐, 프록시 502~504(오류 본문 없음) | client.ts:33 |",
+          "bbox": [
+            118,
+            91,
+            883,
+            317
+          ]
+        },
+        {
+          "type": "title",
+          "text": "5. 정책·설정값",
+          "bbox": [
+            118,
+            364,
+            268,
+            387
+          ]
+        },
+        {
+          "type": "title",
+          "text": "5.1 설정값 (config.yaml)",
+          "bbox": [
+            118,
+            407,
+            338,
+            427
+          ]
+        },
+        {
+          "type": "text",
+          "text": "설정을 바꾸면 백엔드를 다시 시작해야 적용됩니다. 화면은 시작할 때 /api/config 로 업로드 제한과 제한 시간을 받아 씁니다.",
+          "bbox": [
+            118,
+            438,
+            886,
+            479
+          ]
+        },
+        {
+          "type": "table",
+          "text": "| 키 | 값 | 의미 | 요구사항 |\n|---|---|---|---|\n| upload.max_mb | 20 | 업로드 최대 크기 | FR-01 |\n| upload.allowed_exts | .pdf .png .jpg .jpeg .tif . tiff | 허용 확장자 (.doc/.hwp 없음 → GAP-01) | FR-01 |\n| extract.min_text_chars | 20 | 이보다 짧은 페이지는 스캔으로 보고 OCR | FR-04 |\n| extract.render_dpi / max_side | 150 / 1600 | OCR 이미지 해상도·최대 변(px) | FR-04 |\n| extract.max_pages | 50 | 문서당 처리 최대 쪽수 (초과분은 버림 → DF-02) | FR-03 |\n| ai.timeout_s | 600 | AI 호출 1 회 제한 시간(초) | NFR-02 |\n| ai.llamacpp.ctx / max_loaded | 8192 / 1 | 모델 문맥 길이 / 동시에 띄울 모델 수 | NFR-03 |\n| ai.llamacpp.extra_args | [] (CPU 전용: [\"- ngl\",\"0\"]) | llama-server 추가 인수 | NFR-03 |\n| summary.chunk_chars / max_chars | 6000 / 60000 | 분할 요약 기준 / 요약에 쓰는 최대 글자 (분할 경로 미적용 → DF-03) | FR-06 |",
+          "bbox": [
+            118,
+            491,
+            883,
+            886
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PDF Brief AI 시스템 아키텍처정의서  ·  7 / 10",
+          "bbox": [
+            614,
+            936,
+            888,
+            954
+          ]
+        }
+      ],
+      "ocr_regions": 0,
+      "blank": false
+    },
+    {
+      "page_no": 8,
+      "text": "[표]\n| 키 | 값 | 의미 | 요구사항 |\n|---|---|---|---|\n| summary.key_points / keywords | 3~5 / 5~10 | 핵심 내용 항목 수 / 키워드 수 | FR-05, FR- 06 |\n| search.page_size / chunk_chars / top_k | 10 / 800 / 10 | 목록 쪽당 건수 / 임베딩 청크 글자 / 유사 검색 건수 | FR-13, FR- 14 |\n| storage.data_dir | data | 원본 파일 저장 위치(uploads/). 전환 후 DB 파일은 두지 않음 | FR-12 |\n| (.env) DATABASE_URL | postgresql://pdfbrief:< 비밀번호>@127.0.0.1:5 432/pdfbrief | DB 접속 정보. config.yaml 이 아니라 .env 에 둠 (전환 후) | NFR-05 |\n\n[제목] 5.2 보안·데이터 통제\n\n[본문] 통제는 화면 안내(약함)와 코드 검사(강함)로 나뉩니다. 강제력은 사용자나 모델이 지키지 않아도 막히는지를 기준으로 적었습니다.\n\n[표]\n| 통제 | 방식 | 강제력 |\n|---|---|---|\n| API 키 비노출 (NFR-05) | .env 에만 저장, backend/.gitignore:4 로 Git 제외 (git check-ignore 로 확인) | 강함 |\n| DB 접속 통제 (NFR-05) | DATABASE_URL 은 .env 에만. 앱 전용 계정 pdfbrief, 포트는 127.0.0.1 에만 공개(Docker -p 127.0.0.1:5432:5432) | 강함 (전환 후) |\n| 데이터 무결성 | FK·CHECK 제약으로 잘못된 코드값·고아 행을 DB 가 거부 (ERD 5 장) | 강함 (전환 후) |\n| 위장 파일 차단 (NFR-06) | 확장자 + 파일 서명(매직 바이트) 비교, PDF 는 앞 1KB 안에서 서명 확인 | 강함 |\n| ChatGPT 사용 조건 | 키가 없으면 서버가 AI_UNAVAILABLE, 화면은 선택지 비활성 | 강함 |\n| 외부 전송 고지 (NFR-07) | 기본값 로컬 모델, ChatGPT 를 고르면 MSG-07 표시 | 중간: 사용자가 고르면 전송됨 |\n| 외부 접속 차단 | 백엔드 127.0.0.1 바인딩, CORS 는 localhost:3000 만 | 강함 (단일 사용자 로컬 전제) |\n| 업로드 크기 제한 | 서버가 파일을 모두 읽은 뒤 크기 검사 (documents.py:38) | 중간: 큰 파일도 메모리에 먼저 올라감 |\n\n[본문] PDF Brief AI 시스템 아키텍처정의서  ·  8 / 10",
+      "source": "text_layer",
+      "blocks": [
+        {
+          "type": "table",
+          "text": "| 키 | 값 | 의미 | 요구사항 |\n|---|---|---|---|\n| summary.key_points / keywords | 3~5 / 5~10 | 핵심 내용 항목 수 / 키워드 수 | FR-05, FR- 06 |\n| search.page_size / chunk_chars / top_k | 10 / 800 / 10 | 목록 쪽당 건수 / 임베딩 청크 글자 / 유사 검색 건수 | FR-13, FR- 14 |\n| storage.data_dir | data | 원본 파일 저장 위치(uploads/). 전환 후 DB 파일은 두지 않음 | FR-12 |\n| (.env) DATABASE_URL | postgresql://pdfbrief:< 비밀번호>@127.0.0.1:5 432/pdfbrief | DB 접속 정보. config.yaml 이 아니라 .env 에 둠 (전환 후) | NFR-05 |",
+          "bbox": [
+            118,
+            91,
+            883,
+            329
+          ]
+        },
+        {
+          "type": "title",
+          "text": "5.2 보안·데이터 통제",
+          "bbox": [
+            118,
+            369,
+            301,
+            388
+          ]
+        },
+        {
+          "type": "text",
+          "text": "통제는 화면 안내(약함)와 코드 검사(강함)로 나뉩니다. 강제력은 사용자나 모델이 지키지 않아도 막히는지를 기준으로 적었습니다.",
+          "bbox": [
+            118,
+            400,
+            861,
+            441
+          ]
+        },
+        {
+          "type": "table",
+          "text": "| 통제 | 방식 | 강제력 |\n|---|---|---|\n| API 키 비노출 (NFR-05) | .env 에만 저장, backend/.gitignore:4 로 Git 제외 (git check-ignore 로 확인) | 강함 |\n| DB 접속 통제 (NFR-05) | DATABASE_URL 은 .env 에만. 앱 전용 계정 pdfbrief, 포트는 127.0.0.1 에만 공개(Docker -p 127.0.0.1:5432:5432) | 강함 (전환 후) |\n| 데이터 무결성 | FK·CHECK 제약으로 잘못된 코드값·고아 행을 DB 가 거부 (ERD 5 장) | 강함 (전환 후) |\n| 위장 파일 차단 (NFR-06) | 확장자 + 파일 서명(매직 바이트) 비교, PDF 는 앞 1KB 안에서 서명 확인 | 강함 |\n| ChatGPT 사용 조건 | 키가 없으면 서버가 AI_UNAVAILABLE, 화면은 선택지 비활성 | 강함 |\n| 외부 전송 고지 (NFR-07) | 기본값 로컬 모델, ChatGPT 를 고르면 MSG-07 표시 | 중간: 사용자가 고르면 전송됨 |\n| 외부 접속 차단 | 백엔드 127.0.0.1 바인딩, CORS 는 localhost:3000 만 | 강함 (단일 사용자 로컬 전제) |\n| 업로드 크기 제한 | 서버가 파일을 모두 읽은 뒤 크기 검사 (documents.py:38) | 중간: 큰 파일도 메모리에 먼저 올라감 |",
+          "bbox": [
+            118,
+            453,
+            883,
+            879
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PDF Brief AI 시스템 아키텍처정의서  ·  8 / 10",
+          "bbox": [
+            614,
+            936,
+            888,
+            954
+          ]
+        }
+      ],
+      "ocr_regions": 0,
+      "blank": false
+    },
+    {
+      "page_no": 9,
+      "text": "[표]\n| 통제 | 방식 | 강제력 |\n|---|---|---|\n| 문서에 없는 내용 금지 | 시스템 프롬프트 \"문서에 없는 내용은 절대 만들지 않습니다\" (summarize.py:20) | 약함: 모델이 따를지 보장 없음 |\n\n[제목] 6. 아키텍처 제약과 요구사항 대비 공백\n\n[본문] 요구사항 정의서·화면 정의서와 비교한 공백 6 건과 DB 전환에 따른 공백 2 건입니다. GAP-03·04 는 2026-11-28 실제 모델 실행 기록에서 확인했습니다(결함 DF-01·02).\n\n[표]\n| ID | 공백 | 영향 | 근거 | 보완 방향 |\n|---|---|---|---|---|\n| GAP-01 .doc/.hwp 업로드 미지원 | 요구사항 정의서 FR-01 은 워드 문서를 받도록 적었으나 MSG-01 로 거절 | FR-01 | 변환(LibreOffice·hwp 변환기) 후 PDF 경로로 처리하거나, 정의서에서 범위 제외로 정정 |  |\n| GAP-02 작업 상태 조회 API 없음 (동기 호출) | 50 쪽 문서는 요약에 345 초. 그동안 실제 진행 단계는 화면이 추정하고, 새로고침하면 진행 중 작업을 다시 볼 수 없음 | FR-09, NFR-01 | 작업 ID 발급 + 상태 조회(또는 SSE) API, 화면은 상태를 받아 표시 |  |\n| GAP-03 처리 쪽수 상한을 알리지 않음 | DF-02 | FR-03 | 응답에 원본 쪽수·잘림 여부 추가, SCR-02/03 에 안내 |  |\n| GAP-04 색인 실패가 화면에 드러나지 않음 | DF-01. 사용자는 문서가 왜 검색되지 않는지 알 수 없음 | FR-14 | 토큰 기준 청크 분할 또는 임베딩 서버 배치 확대, 문서별 색인 상태를 목록에 표시 |  |\n| GAP-05 GPU 없는 CPU 전용 환경 실측 없음 | 실측 3 건은 Vulkan(내장 GPU) 사용. NFR-03 조건의 처리 시간을 모름 | NFR-01, NFR-03 | extra_args [\"-ngl\",\"0\"] 로 같은 문서 3 건 재측정 (단위테스트 UT-25) |  |\n| GAP-06 모델 호출을 한 번에 하나만 처리 (lock) | 탭 두 개에서 동시에 요약하면 뒤 요청은 앞 작업이 끝날 때까지 대기 → 화면 제한 시간에 걸릴 수 있음 | NFR-02 | 정의서 5 장(단일 사용자 전제)대로 수용. 시연 중 동시 요청 금지 |  |\n| GAP-07 PostgreSQL 전환 미구현 | 이 문서·운영자매뉴얼의 DB 부분과 v0.05 소스(SQLite)가 다름. 자동 테스트 32 건도 SQLite 기준 | FR-12 | ERD 9 장 MIG-01~09 순서로 db.py 전환 후 pytest·화면 스모크 재실행 |  |\n| GAP-08 DB 서버가 실행 환경에 추가됨 | NFR-03 단일 PC(RAM 16GB)에 LLM 과 함께 상주. pgvector 는 | NFR-03 | Docker 이미지 사용, 시연 PC 에서 메모리 재측정 |  |\n\n[본문] PDF Brief AI 시스템 아키텍처정의서  ·  9 / 10",
+      "source": "text_layer",
+      "blocks": [
+        {
+          "type": "table",
+          "text": "| 통제 | 방식 | 강제력 |\n|---|---|---|\n| 문서에 없는 내용 금지 | 시스템 프롬프트 \"문서에 없는 내용은 절대 만들지 않습니다\" (summarize.py:20) | 약함: 모델이 따를지 보장 없음 |",
+          "bbox": [
+            118,
+            91,
+            883,
+            167
+          ]
+        },
+        {
+          "type": "title",
+          "text": "6. 아키텍처 제약과 요구사항 대비 공백",
+          "bbox": [
+            118,
+            213,
+            514,
+            236
+          ]
+        },
+        {
+          "type": "text",
+          "text": "요구사항 정의서·화면 정의서와 비교한 공백 6 건과 DB 전환에 따른 공백 2 건입니다. GAP-03·04 는 2026-11-28 실제 모델 실행 기록에서 확인했습니다(결함 DF-01·02).",
+          "bbox": [
+            118,
+            250,
+            884,
+            290
+          ]
+        },
+        {
+          "type": "table",
+          "text": "| ID | 공백 | 영향 | 근거 | 보완 방향 |\n|---|---|---|---|---|\n| GAP-01 .doc/.hwp 업로드 미지원 | 요구사항 정의서 FR-01 은 워드 문서를 받도록 적었으나 MSG-01 로 거절 | FR-01 | 변환(LibreOffice·hwp 변환기) 후 PDF 경로로 처리하거나, 정의서에서 범위 제외로 정정 |  |\n| GAP-02 작업 상태 조회 API 없음 (동기 호출) | 50 쪽 문서는 요약에 345 초. 그동안 실제 진행 단계는 화면이 추정하고, 새로고침하면 진행 중 작업을 다시 볼 수 없음 | FR-09, NFR-01 | 작업 ID 발급 + 상태 조회(또는 SSE) API, 화면은 상태를 받아 표시 |  |\n| GAP-03 처리 쪽수 상한을 알리지 않음 | DF-02 | FR-03 | 응답에 원본 쪽수·잘림 여부 추가, SCR-02/03 에 안내 |  |\n| GAP-04 색인 실패가 화면에 드러나지 않음 | DF-01. 사용자는 문서가 왜 검색되지 않는지 알 수 없음 | FR-14 | 토큰 기준 청크 분할 또는 임베딩 서버 배치 확대, 문서별 색인 상태를 목록에 표시 |  |\n| GAP-05 GPU 없는 CPU 전용 환경 실측 없음 | 실측 3 건은 Vulkan(내장 GPU) 사용. NFR-03 조건의 처리 시간을 모름 | NFR-01, NFR-03 | extra_args [\"-ngl\",\"0\"] 로 같은 문서 3 건 재측정 (단위테스트 UT-25) |  |\n| GAP-06 모델 호출을 한 번에 하나만 처리 (lock) | 탭 두 개에서 동시에 요약하면 뒤 요청은 앞 작업이 끝날 때까지 대기 → 화면 제한 시간에 걸릴 수 있음 | NFR-02 | 정의서 5 장(단일 사용자 전제)대로 수용. 시연 중 동시 요청 금지 |  |\n| GAP-07 PostgreSQL 전환 미구현 | 이 문서·운영자매뉴얼의 DB 부분과 v0.05 소스(SQLite)가 다름. 자동 테스트 32 건도 SQLite 기준 | FR-12 | ERD 9 장 MIG-01~09 순서로 db.py 전환 후 pytest·화면 스모크 재실행 |  |\n| GAP-08 DB 서버가 실행 환경에 추가됨 | NFR-03 단일 PC(RAM 16GB)에 LLM 과 함께 상주. pgvector 는 | NFR-03 | Docker 이미지 사용, 시연 PC 에서 메모리 재측정 |  |",
+          "bbox": [
+            118,
+            303,
+            883,
+            886
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PDF Brief AI 시스템 아키텍처정의서  ·  9 / 10",
+          "bbox": [
+            614,
+            936,
+            888,
+            954
+          ]
+        }
+      ],
+      "ocr_regions": 0,
+      "blank": false
+    },
+    {
+      "page_no": 10,
+      "text": "[표]\n| ID | 공백 | 영향 | 근거 | 보완 방향 |\n|---|---|---|---|---|\n|  | Windows 에서 소스 빌드가 기본이라 Docker 필요 |  |  |  |\n\n[본문] 이 밖에 화면 정의서와 다르게 구현한 점이 있습니다. MSG-01 문구에 \"이미지\"를 넣었고(FR-01 이 이미지도 받음), LLM 선택지와 MSG-07 의 \"Ollama\" 를 \"로컬 모델\" 로 바꿨습니다(모델 엔진을 llama.cpp 로 바꿈, D6). API 는 정의서 표기 \"ollama\" 도 local 로 받습니다.\n\n[본문] PDF Brief AI 시스템 아키텍처정의서  ·  10 / 10",
+      "source": "text_layer",
+      "blocks": [
+        {
+          "type": "table",
+          "text": "| ID | 공백 | 영향 | 근거 | 보완 방향 |\n|---|---|---|---|---|\n|  | Windows 에서 소스 빌드가 기본이라 Docker 필요 |  |  |  |",
+          "bbox": [
+            118,
+            91,
+            883,
+            167
+          ]
+        },
+        {
+          "type": "text",
+          "text": "이 밖에 화면 정의서와 다르게 구현한 점이 있습니다. MSG-01 문구에 \"이미지\"를 넣었고(FR-01 이 이미지도 받음), LLM 선택지와 MSG-07 의 \"Ollama\" 를 \"로컬 모델\" 로 바꿨습니다(모델 엔진을 llama.cpp 로 바꿈, D6). API 는 정의서 표기 \"ollama\" 도 local 로 받습니다.",
+          "bbox": [
+            118,
+            200,
+            876,
+            264
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PDF Brief AI 시스템 아키텍처정의서  ·  10 / 10",
+          "bbox": [
+            607,
+            936,
+            888,
+            954
+          ]
+        }
+      ],
+      "ocr_regions": 0,
+      "blank": false
+    }
+  ],
+  "original_file_sha256": "6f99594c449adb0ce23d3484a66ba504c3934fc3399553f8ea0f7e25d2eea3d9"
+}
