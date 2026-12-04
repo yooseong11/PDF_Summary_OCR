@@ -12,7 +12,8 @@ from pathlib import Path
 
 from .. import config, db
 from ..errors import AppError, InternalError, NotFound
-from . import extract, hwp, office
+from . import extract
+from .extract.inputs import hwp, office
 from . import jobs as jobstore
 from .ai import AIService
 

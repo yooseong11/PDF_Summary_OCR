@@ -1,7 +1,7 @@
 """LibreOffice 탐색(앱)·설치 도구(scripts/setup_office) — 실제 설치 없이 명령 선택·탐지만 검증."""
 import subprocess
 
-from app.services import office as off
+from app.services.extract.inputs import office as off
 from scripts import setup_office as so
 
 
@@ -16,7 +16,7 @@ def test_find_soffice_none_when_missing(monkeypatch):
     monkeypatch.delenv("LIBREOFFICE_BIN", raising=False)
     monkeypatch.delenv("SOFFICE_BIN", raising=False)
     monkeypatch.setattr("shutil.which", lambda *a, **k: None)
-    monkeypatch.setattr("app.services.office.MAC_APP_BIN", "/nonexistent/soffice")
+    monkeypatch.setattr("app.services.extract.inputs.office.MAC_APP_BIN", "/nonexistent/soffice")
     monkeypatch.setattr(off, "_windows_candidates", lambda: [])
     assert off.find_soffice() is None
 
@@ -29,7 +29,7 @@ def test_find_soffice_windows_default_location(monkeypatch, tmp_path):
     monkeypatch.delenv("LIBREOFFICE_BIN", raising=False)
     monkeypatch.delenv("SOFFICE_BIN", raising=False)
     monkeypatch.setattr("shutil.which", lambda *a, **k: None)
-    monkeypatch.setattr("app.services.office.MAC_APP_BIN", "/nonexistent/soffice")
+    monkeypatch.setattr("app.services.extract.inputs.office.MAC_APP_BIN", "/nonexistent/soffice")
     monkeypatch.setattr("platform.system", lambda: "Windows")
     monkeypatch.setenv("ProgramFiles", str(tmp_path / "missing"))
     monkeypatch.setenv("ProgramFiles(x86)", str(tmp_path))

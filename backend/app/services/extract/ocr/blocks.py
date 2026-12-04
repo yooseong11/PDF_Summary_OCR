@@ -12,8 +12,8 @@ from PIL import Image
 from model_bench.text_blocks import BLOCK_LABELS
 
 from .. import geometry
-from ..surya import _html_tables
-from ..textutil import squash
+from .surya import _html_tables
+from ...textutil import squash
 
 _REF = re.compile(r"<\|ref\|>.*?<\|/ref\|>", re.S)
 _DET = re.compile(r"<\|det\|>(.*?)<\|/det\|>", re.S)

@@ -28,8 +28,8 @@ import pymupdf
 
 from model_bench.routing import blocks_from_lines, is_title_line
 
-from .. import config
-from . import geometry
+from .... import config
+from .. import geometry
 
 log = logging.getLogger("pdfbrief.pdf_layout")
 _TABLE_WORKER_TIMEOUT = 60

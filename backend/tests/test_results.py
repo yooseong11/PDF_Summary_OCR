@@ -142,7 +142,7 @@ def test_delete_not_found(client, digital_pdf):
 
 
 def test_delete_office_removes_converted_pdf(make_client, tmp_path, monkeypatch):
-    monkeypatch.setattr("app.services.office_fonts.installed_families", lambda: {})
+    monkeypatch.setattr("app.services.extract.inputs.office_fonts.installed_families", lambda: {})
     with make_client(patch={"office": {"bin": _stub_bin(tmp_path, monkeypatch)}}) as c:
         doc = upload(c, _office_xml_bytes("word/document.xml"), "보고서.docx").json()["document_id"]
         _summarize(c, doc, "default")

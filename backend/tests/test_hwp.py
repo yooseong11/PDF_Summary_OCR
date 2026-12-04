@@ -18,7 +18,7 @@ from app import config, db
 from app.errors import ExtractFailed, InvalidFileType
 from app.services import extract
 from app.services.ai import FakeAI
-from app.services.hwp import to_pdf
+from app.services.extract.inputs.hwp import to_pdf
 from conftest import upload
 
 OLE = bytes.fromhex("D0CF11E0A1B11AE1")      # HWP 5.0 = OLE 복합 문서 (실샘플 확인)

@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))    # python scripts/setup_office.py 로 직접 실행해도 app 을 찾도록
 
-from app.services.office import find_soffice  # noqa: E402
+from app.services.extract.inputs.office import find_soffice  # noqa: E402
 
 log = logging.getLogger("pdfbrief.office_install")
 

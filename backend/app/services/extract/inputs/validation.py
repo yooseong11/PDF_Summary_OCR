@@ -5,9 +5,9 @@ import io
 import zipfile
 from pathlib import Path
 
-from ... import config
-from ...errors import FileTooLarge, InvalidFileType
-from .. import office
+from .... import config
+from ....errors import FileTooLarge, InvalidFileType
+from . import office
 
 # 파일 서명(매직 바이트) — 확장자만 바꾼 파일을 막는다 (NFR-06)
 SIGNATURES = {

@@ -25,8 +25,8 @@ from . import config, db
 from .errors import AppError, DBError, InternalError, InvalidRequest
 from .routers import documents, jobs, search
 from .services import ai as ai_service
-from .services import hwp as hwp_service
-from .services import office as office_service
+from .services.extract.inputs import hwp as hwp_service
+from .services.extract.inputs import office as office_service
 
 log = logging.getLogger("pdfbrief")
 

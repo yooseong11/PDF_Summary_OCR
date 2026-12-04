@@ -5,7 +5,8 @@ import random
 
 import pytest
 
-from app.services import geometry, textutil
+from app.services import textutil
+from app.services.extract import geometry
 
 
 # ---- 리팩터링 전 구현 (extract.py / pdf_layout.py 에 있던 식 그대로) ----------------------------

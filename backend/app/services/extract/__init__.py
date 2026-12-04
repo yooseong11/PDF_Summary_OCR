@@ -12,9 +12,10 @@ Office(docx/xlsx/pptx/doc/xls/ppt): LibreOffice 로 PDF 변환 뒤 PDF 경로로
 모든 쪽을 처리한 뒤 한꺼번에 (llama-server 동시 1개 → 모델 전환 1번).
 
 구성 (이 파일은 흐름만):
-  validation  업로드 검증             convert    HWP·Office → PDF 분기
-  readers     PDF·이미지 쪽 읽기·OCR   figures    그림 읽기 채우기
-  ocr_blocks  OCR 결과 정리·병합       context    설정·진행 상태 (Ctx)
+  inputs/  validation 업로드 검증 · convert HWP·Office → PDF 분기 · hwp·office·office_fonts 변환기
+  text/    pdf_layout PDF 텍스트 레이어·표 (_tables_child: 표 탐색 격리 자식 프로세스)
+  ocr/     blocks OCR 결과 정리·병합 · surya Surya 출력 파서 · figures 그림 읽기 채우기
+  readers  PDF·이미지 쪽 읽기·OCR 흐름   context  설정·진행 상태 (Ctx)   geometry  상자 계산
 """
 from __future__ import annotations
 
@@ -25,11 +26,13 @@ from typing import NamedTuple
 
 from ...errors import AppError, ExtractFailed
 from ..ai import AIService
-from . import convert, figures, readers
+from . import readers
 from .context import Ctx
-from .figures import clean_figure_text, read_figure
-from .ocr_blocks import clean_ocr_text, format_blocks_text, merge_overlapping_blocks, parse_ocr_blocks, uncovered_ink
-from .validation import SIGNATURES, validate
+from .inputs import convert
+from .inputs.validation import SIGNATURES, validate
+from .ocr import figures
+from .ocr.blocks import clean_ocr_text, format_blocks_text, merge_overlapping_blocks, parse_ocr_blocks, uncovered_ink
+from .ocr.figures import clean_figure_text, read_figure
 
 __all__ = ["Extracted", "SIGNATURES", "clean_figure_text", "clean_ocr_text", "extract", "format_blocks_text",
            "merge_overlapping_blocks", "parse_ocr_blocks", "preview_path", "read_figure", "uncovered_ink", "validate"]

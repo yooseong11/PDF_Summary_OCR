@@ -12,9 +12,10 @@ import pymupdf
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from ...errors import ExtractFailed, TooManyPages
-from .. import geometry, pdf_layout
+from . import geometry
+from .text import pdf_layout
 from .context import Ctx, FigJob
-from .ocr_blocks import clean_ocr_text, format_blocks_text, parse_ocr_blocks, uncovered_ink
+from .ocr.blocks import clean_ocr_text, format_blocks_text, parse_ocr_blocks, uncovered_ink
 
 log = logging.getLogger("pdfbrief.extract")
 

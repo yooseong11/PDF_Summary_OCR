@@ -44,7 +44,7 @@ class StorageSettings(_Section):
 
 class UploadSettings(_Section):
     max_mb: int | float = 20
-    allowed_exts: list[str] | None = None       # None = 지원하는 확장자 전부 (extract.validation.SIGNATURES)
+    allowed_exts: list[str] | None = None       # None = 지원하는 확장자 전부 (extract.inputs.validation.SIGNATURES)
 
 
 class ImageOcrSettings(_Section):

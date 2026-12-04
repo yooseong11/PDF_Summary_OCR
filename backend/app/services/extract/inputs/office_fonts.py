@@ -22,7 +22,7 @@ import zipfile
 from functools import lru_cache
 from pathlib import Path
 
-from .. import config
+from .... import config
 
 log = logging.getLogger("pdfbrief.office")
 

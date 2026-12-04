@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from .. import hwp, office
+from . import hwp, office
 
 
 def to_pdf_bytes(data: bytes, kind: str, cfg: dict, emit: Callable[[int, int, str], None]) -> tuple[bytes, str, bytes | None]:

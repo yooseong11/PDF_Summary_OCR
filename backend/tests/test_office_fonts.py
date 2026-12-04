@@ -4,7 +4,7 @@ from __future__ import annotations
 import io
 import zipfile
 
-from app.services import office, office_fonts
+from app.services.extract.inputs import office, office_fonts
 from test_office import _office_xml_bytes, _stub_bin
 
 FONT = "Apple SD Gothic Neo"

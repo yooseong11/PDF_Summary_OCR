@@ -6,7 +6,8 @@ import io
 import pymupdf
 from PIL import Image, ImageDraw
 
-from app.services import extract, pdf_layout
+from app.services import extract
+from app.services.extract.text import pdf_layout
 from app.services.ai import FakeAI
 
 KO_FONT = "/System/Library/Fonts/AppleSDGothicNeo.ttc"

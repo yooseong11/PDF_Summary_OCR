@@ -27,7 +27,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 from scripts import hwp_os  # noqa: E402
 from app.errors import ExtractFailed  # noqa: E402
-from app.services import hwp  # noqa: E402
+from app.services.extract.inputs import hwp  # noqa: E402
 
 DEFAULT_VERSION = "v0.9.1"
 RELEASE_BASE = "https://github.com/edwardkim/rhwp/releases/download"

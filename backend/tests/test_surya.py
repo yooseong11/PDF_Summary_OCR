@@ -1,5 +1,5 @@
 """Surya 출력 파서 테스트."""
-from app.services.surya import parse_surya_blocks
+from app.services.extract.ocr.surya import parse_surya_blocks
 
 SAMPLE = (
     "<|Section-Header|><|25|><|41|><|447|><|100|><h2>제목 글</h2>"

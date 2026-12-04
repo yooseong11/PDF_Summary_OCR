@@ -36,7 +36,7 @@ bench/       모델 선정용 단위 테스트·벤치마크 (backend 가 model_
 
 ```
 브라우저(React, :3000) ──Axios /api──▶ Vite 프록시 ──▶ FastAPI(:8000)
-                                                      ├─ services/extract   PyMuPDF 텍스트 레이어 / OCR
+                                                      ├─ services/extract   inputs(검증·HWP·Office 변환) / text(PDF 텍스트 레이어) / ocr(OCR·그림 읽기)
                                                       ├─ services/summarize 키워드·요약 (긴 문서는 분할→병합)
                                                       ├─ services/search    청크 임베딩 · 유사 문서
                                                       ├─ services/export    .txt / .pdf(한글 폰트)
@@ -182,7 +182,7 @@ documents 1─1..N pages · 1─0..2 summaries(방식마다 1건, 같은 방식�
   인포그래픽 1장에 74~247초. dev_lsh 는 PyMuPDF 구조 분석 + 빈 블록 1회 판독으로 빠름. 팀 결정: **dev_lsh 를 바탕으로 합친다**.
 - 가져온 것: ① 실문서 벤치 `bench/samples_real` + `model_bench/layout_bench.py` (+ 그래프 값 검사 `chart_values` 추가)
   ② 업로드 진행 스트리밍 (IF-01 `?stream=1`, NDJSON) ③ 블록 저장 `pages.blocks` + 원문 블록 표시·마크다운 표·미리보기 겹쳐 보기
-  ④ 텍스트 경로의 제목·표·읽기 순서 (`model_bench.routing.blocks_from_lines`) ⑤ Surya 출력 파서 `services/surya.py`.
+  ④ 텍스트 경로의 제목·표·읽기 순서 (`model_bench.routing.blocks_from_lines`) ⑤ Surya 출력 파서 `services/extract/ocr/surya.py`.
 - 바꾼 것: 그림 읽기 모델 Gemma 4 비전 → **Surya 2.5**, 조각마다 **1회만** 읽음 (3회 투표·띠 분할·덩어리 검출·LM 표 복원은 속도 때문에 버림).
   Surya 의 `<table>` 은 마크다운 표 블록으로, 쪽에 이미 있는 글과 같은 조각은 뺀다. 그림 읽기 결과는 `rescued=true` → 화면 '그림 판독'.
 - 유지한 것: dev_lsh 의 쪽 판단(D14 — 20자 기준, 빈 쪽 건너뜀, 깨진 텍스트 감지, 띄어쓰기 복원, 그림 영역은 선택), 블록 밖 잉크 검사(D15 보완).
@@ -242,9 +242,9 @@ documents 1─1..N pages · 1─0..2 summaries(방식마다 1건, 같은 방식�
   문서 원래 글꼴 모양은 포기하고 '어느 PC 에서나 한글이 보이는 것'을 택함 (사용자 결정). 구형 doc/xls/ppt 는 OOXML 로 한 번 바꾼 뒤 적용.
 - **설치는 앱 밖**: 백엔드는 시작할 때 soffice 를 확인만 하고, 없으면 경고 로그만 남긴 채 시작한다(Office 만 비활성).
   설치는 `cd backend && uv run python -m scripts.setup_office` 로 사람이 한 번 실행(macOS brew cask, Linux `sudo -n` apt/dnf, Windows winget).
-  예전에는 lifespan 에서 자동 설치해 서버 시작이 최대 20분 멈출 수 있었음 → 구조 정리로 분리. soffice 탐색 로직은 `services/office.py` 한 곳.
+  예전에는 lifespan 에서 자동 설치해 서버 시작이 최대 20분 멈출 수 있었음 → 구조 정리로 분리. soffice 탐색 로직은 `services/extract/inputs/office.py` 한 곳.
 - **표 탐색 격리**: PyMuPDF `find_tables()` 가 LibreOffice 변환본 일부에서 세그폴트를 냄(실측) → 벡터 선이 있는 쪽만 자식 프로세스
-  (`services/_tables_child.py`)에서 실행, 죽거나 60초 넘으면 표 없이 진행. 모든 PDF 에 적용되므로 선이 있는 쪽마다 프로세스 1개 + PDF 전체 직렬화 비용이 생김
+  (`services/extract/text/_tables_child.py`)에서 실행, 죽거나 60초 넘으면 표 없이 진행. 모든 PDF 에 적용되므로 선이 있는 쪽마다 프로세스 1개 + PDF 전체 직렬화 비용이 생김
   (큰 문서 추출 시간 실측 필요).
 ### D22. 요약 결과는 방식(기본·구간별)마다 따로 보관, 결과별 삭제 (2026-12-02 사용자 요청)
 - 문제: 문서당 요약 1건이라 방식을 바꿔 다시 요약하면 이전 방식의 결과(와 키워드)가 덮어써짐.

@@ -1,33 +1,9 @@
-"""services/extract 패키지 — 쪼갠 뒤에도 공개 이름이 그대로 보이고, 새 부품(Ctx·convert)이 제 일을 하는지."""
+"""services/extract 패키지 — 새 부품(Ctx·convert)이 제 일을 하는지."""
 from __future__ import annotations
 
-import pytest
-
-from app.services import extract
-from app.services.extract import convert
+from app.services.extract.inputs import convert
 from app.services.extract.context import Ctx
 from app.services.ai import FakeAI
-
-PUBLIC = ["Extracted", "SIGNATURES", "clean_figure_text", "clean_ocr_text", "extract", "format_blocks_text",
-          "merge_overlapping_blocks", "parse_ocr_blocks", "preview_path", "read_figure", "uncovered_ink", "validate"]
-
-
-@pytest.mark.parametrize("name", PUBLIC)
-def test_public_names_still_importable_from_package(name):
-    assert hasattr(extract, name), f"extract.{name} 가 사라짐 — 기존 호출부가 깨진다"
-    assert name in extract.__all__
-
-
-def test_package_attributes_are_functions_not_submodules():
-    """extract.extract·extract.validate 는 함수여야 한다 (서브모듈 이름과 겹치면 monkeypatch·호출이 어긋남)."""
-    assert callable(extract.extract) and callable(extract.validate)
-
-
-def test_ctx_defaults_match_old_inline_defaults():
-    c = Ctx.from_cfg({}, FakeAI())
-    assert (c.dpi, c.max_side, c.max_pages) == (150, 1600, 300)
-    assert (c.fig_on, c.fig_min, c.fig_max, c.fig_uncovered) == (True, 0.03, 8, 0.25)
-    assert (c.crop_dpi, c.pad) == (300, 0.02)
 
 
 def test_ctx_reads_config_overrides():

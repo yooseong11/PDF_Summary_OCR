@@ -13,7 +13,8 @@ import pymupdf
 import pytest
 
 from app.errors import ExtractFailed, InvalidFileType
-from app.services import extract, office
+from app.services import extract
+from app.services.extract.inputs import office
 from app.services.ai import FakeAI
 from conftest import upload
 
@@ -75,7 +76,7 @@ def _stub_bin(tmp_path, monkeypatch, fail=False):
 @pytest.fixture(autouse=True)
 def _no_system_fonts(monkeypatch):
     """기본은 '설치된 한글 글꼴 없음' (PC 마다 결과가 달라지지 않게). 글꼴 테스트는 직접 바꾼다."""
-    monkeypatch.setattr("app.services.office_fonts.installed_families", lambda: {})
+    monkeypatch.setattr("app.services.extract.inputs.office_fonts.installed_families", lambda: {})
 
 
 # ---------------------------------------------------------------- 검증
@@ -115,7 +116,7 @@ def test_office_to_pdf_fail(tmp_path, monkeypatch):
 
 def test_office_find_bin_missing(monkeypatch):
     monkeypatch.delenv("OFFICE_BIN", raising=False)
-    monkeypatch.setattr("app.services.office.find_soffice", lambda: None)
+    monkeypatch.setattr("app.services.extract.inputs.office.find_soffice", lambda: None)
     monkeypatch.setattr("shutil.which", lambda *a, **k: None)
     with pytest.raises(ExtractFailed):
         office.find_bin({})

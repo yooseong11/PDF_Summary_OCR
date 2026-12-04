@@ -7,11 +7,11 @@ from __future__ import annotations
 import logging
 import re
 
-from ...errors import AppError
-from ..surya import parse_surya_blocks
-from ..textutil import squash
-from .context import Ctx
-from .ocr_blocks import format_blocks_text, merge_overlapping_blocks
+from ....errors import AppError
+from .surya import parse_surya_blocks
+from ...textutil import squash
+from ..context import Ctx
+from .blocks import format_blocks_text, merge_overlapping_blocks
 
 log = logging.getLogger("pdfbrief.extract")
 

@@ -21,8 +21,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from .. import config
-from ..errors import ExtractFailed
+from .... import config
+from ....errors import ExtractFailed
 from . import office_fonts
 
 log = logging.getLogger("pdfbrief.office")
@@ -31,7 +31,7 @@ MAC_APP_BIN = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
 
 OFFICE_EXTS = (".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt")
 _LEGACY_TO_OOXML = {".doc": ".docx", ".xls": ".xlsx", ".ppt": ".pptx"}
-# 종류별 핵심 부품 (ZIP 안 경로). 업로드 검증(extract.validation)과 내용 판별(sniff_suffix)이 같이 쓴다
+# 종류별 핵심 부품 (ZIP 안 경로). 업로드 검증(extract.inputs.validation)과 내용 판별(sniff_suffix)이 같이 쓴다
 OOXML_PARTS = {".docx": "word/document.xml", ".xlsx": "xl/workbook.xml", ".pptx": "ppt/presentation.xml"}
 _OOXML_MARKERS = {part: ext for ext, part in OOXML_PARTS.items()}
 # 구형 OLE 문서의 대표 스트림 이름 (디렉터리 항목은 UTF-16LE)

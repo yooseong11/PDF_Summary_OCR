@@ -60,7 +60,7 @@ def test_layout_bench(stem, exp):
 
     cfg = config.with_patch({"ai": {"mode": "local"}})
     if exp["kind"] == "hwp":
-        from app.services.hwp import available
+        from app.services.extract.inputs.hwp import available
 
         ok, why = available(cfg)
         if not ok:

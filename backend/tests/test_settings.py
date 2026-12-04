@@ -8,7 +8,8 @@ from pydantic import ValidationError
 
 from app import config
 from app.errors import FileTooLarge, InvalidFileType
-from app.services import office, pdf_layout
+from app.services.extract.inputs import office
+from app.services.extract.text import pdf_layout
 from app.services.extract import validate
 from app.settings import Settings, _Section
 
@@ -252,7 +253,7 @@ def test_office_find_bin_order_config_then_env(monkeypatch, tmp_path):
 
 
 def test_rhwp_bin_env(monkeypatch, tmp_path):
-    from app.services import hwp
+    from app.services.extract.inputs import hwp
     exe = tmp_path / "rhwp"
     exe.write_text("#!/bin/sh\n")
     exe.chmod(0o755)
