@@ -135,13 +135,6 @@ def test_refusal_answer_has_no_citations():
     assert ask._citations([{"page_no": 1, "text": "x"}], {}, "문서에서 찾을 수 없습니다.", "q") == []
 
 
-from app import config
-from app.errors import AIFailed
-from conftest import TEST_DB
-
-
-
-
 class SpyAI(FakeAI):
     def __init__(self):
         self.prompts = []
@@ -205,3 +198,36 @@ def test_delete_is_rejected_while_asking(make_client):
         finally:
             release.set()
             t.join(5)
+
+
+@pytest.mark.parametrize("budget, expected", [
+    (3, [{"page_no": 1, "text": "abc"}]),
+    (5, [{"page_no": 1, "text": "abcd"}]),
+    (6, [{"page_no": 1, "text": "abcd"}, {"page_no": 2, "text": "ef"}]),
+])
+def test_leading_pages_preserves_page_boundaries_and_input(budget, expected):
+    pages = [{"page_no": 1, "text": "abcd"}, {"page_no": 2, "text": "ef"}]
+    assert ask._leading_pages(pages, budget) == expected
+    assert pages[0]["text"] == "abcd"
+
+
+def test_source_selection_uses_full_text_at_budget_without_index(monkeypatch):
+    def unexpected(*args):
+        pytest.fail("전문 경로에서는 색인을 읽지 않아야 한다")
+
+    monkeypatch.setattr(db, "chunks_for", unexpected)
+    pages = [{"page_no": 1, "text": "abcd"}]
+    assert ask._select_sources(1, pages, 4, FakeAI(), {}) == ("full", None, pages, None)
+
+
+def test_source_selection_falls_back_when_indexing_fails(monkeypatch):
+    from app.services import search
+
+    def fail_index(*args):
+        raise AIFailed("embed boom")
+
+    monkeypatch.setattr(db, "chunks_for", lambda *args: [])
+    monkeypatch.setattr(search, "index_and_record", fail_index)
+    pages = [{"page_no": 1, "text": "abcdef"}]
+    assert ask._select_sources(1, pages, 4, FakeAI(), {}) == (
+        "partial", ask.PARTIAL_NOTE, [{"page_no": 1, "text": "abcd"}], None)

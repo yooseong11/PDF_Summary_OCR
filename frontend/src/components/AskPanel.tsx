@@ -12,6 +12,29 @@ const HISTORY_CLIP = 400                                   // 서버가 프롬�
 
 interface Turn { q: string; a: string; citations: AskCitation[]; mode: AskResponse['mode']; note?: string | null }
 
+function CompletedTurn({ turn, onCitation }: { turn: Turn; onCitation: (citation: AskCitation) => void }) {
+  return (
+    <div className="ask-turn">
+      <div className="ask-q">{turn.q}</div>
+      <div className="ask-a">
+        <div className="ask-text">{turn.a}</div>
+        {turn.note && <div className="muted small">{turn.note}</div>}
+        {turn.citations.length > 0 && (
+          <div className="ask-cites" aria-label="근거 쪽">
+            <span className="muted small">근거{turn.mode === 'partial' ? ` (${ASK_PARTIAL_LABEL})` : ''}</span>
+            {turn.citations.map((c) => (
+              <button type="button" key={c.page_no} className="ask-cite"
+                title={`${c.block_index == null ? '미리보기 쪽으로 이동' : '원문 위치로 이동'}\n${c.excerpt}`} onClick={() => onCitation(c)}>
+                p.{c.page_no}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function AskPanel({ doc, active }: { doc: DocumentDetail; active: boolean }) {
   const { setPreviewPageRequest, setBlockNavigation, setSourceBlock, setResultTab } = useAppContext()
   const [turns, setTurns] = useState<Turn[]>([])
@@ -77,24 +100,7 @@ export function AskPanel({ doc, active }: { doc: DocumentDetail; active: boolean
       <div className="ask-log" role="log" aria-live="polite">
         {turns.length === 0 && !pending && <div className="muted small ask-empty">예: “이 문서의 핵심 결정 사항은 무엇인가요?”</div>}
         {turns.map((t, i) => (
-          <div className="ask-turn" key={i}>
-            <div className="ask-q">{t.q}</div>
-            <div className="ask-a">
-              <div className="ask-text">{t.a}</div>
-              {t.note && <div className="muted small">{t.note}</div>}
-              {t.citations.length > 0 && (
-                <div className="ask-cites" aria-label="근거 쪽">
-                  <span className="muted small">근거{t.mode === 'partial' ? ` (${ASK_PARTIAL_LABEL})` : ''}</span>
-                  {t.citations.map((c) => (
-                    <button type="button" key={c.page_no} className="ask-cite"
-                      title={`${c.block_index == null ? '미리보기 쪽으로 이동' : '원문 위치로 이동'}\n${c.excerpt}`} onClick={() => goCitation(c)}>
-                      p.{c.page_no}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+          <CompletedTurn key={i} turn={t} onCitation={goCitation} />
         ))}
         {pending && (
           <div className="ask-turn">

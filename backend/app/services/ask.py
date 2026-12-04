@@ -100,9 +100,43 @@ def _citations(pages: list[dict], page_blocks: dict[int, list[str]], answer: str
     return sorted(out, key=lambda c: c["page_no"])
 
 
+def _leading_pages(pages: list[dict], budget: int) -> list[dict]:
+    """앞쪽 쪽부터 예산 안에 담되, 첫 쪽만 예산보다 길면 잘라 쓴다."""
+    sources, total = [], 0
+    for page in pages:
+        if sources and total + len(page["text"]) > budget:
+            break
+        source = {**page, "text": page["text"][:budget - total]}
+        sources.append(source)
+        total += len(source["text"])
+    return sources
+
+
+def _select_sources(doc_id: int, pages: list[dict], budget: int, ai: AIService, cfg: dict) -> tuple[str, str | None, list[dict], list | None]:
+    """전문 → 문서 내 검색 → 앞부분 순서로 근거 경로를 결정한다."""
+    from . import search
+
+    if sum(len(page["text"]) for page in pages) <= budget:
+        return "full", None, pages, None
+
+    model = ai.embed_model()
+    chunks = db.chunks_for(doc_id, model)
+    if not chunks:
+        try:
+            search.index_and_record(doc_id, ai, cfg)
+            chunks = db.chunks_for(doc_id, model)
+        except Exception as e:  # 색인 실패는 질문 실패가 아니다 — 앞부분만 쓰고 알린다
+            log.warning("질문 중 색인 실패 document=%s: %s", doc_id, e)
+    if chunks:
+        sources = [{"page_no": chunk["page_no"], "text": chunk["text"]} for chunk in chunks]
+        vectors = [chunk["embedding"] for chunk in chunks]
+        return "retrieved", None, sources, vectors
+    return "partial", PARTIAL_NOTE, _leading_pages(pages, budget), None
+
+
 def run(doc_id: int, question: str, history: list[dict], ai: AIService, cfg: dict, on_progress=None) -> dict:
     """작업 큐 워커에서 호출한다. on_progress({'delta': 조각})."""
-    from . import jobs, search
+    from . import jobs
     s = config.settings(cfg)
     if db.get_document(doc_id) is None:
         raise NotFound(f"document {doc_id}")
@@ -117,28 +151,7 @@ def run(doc_id: int, question: str, history: list[dict], ai: AIService, cfg: dic
         page_blocks = {p["page_no"]: [(b.get("text") or "") for b in (p.get("blocks") or [])] for p in raw}
         if not pages:
             raise AppError("no text", message="이 문서에는 질문할 텍스트가 없습니다.")
-        mode, note, vectors, sources = "full", None, None, pages
-        if sum(len(p["text"]) for p in pages) > budget:
-            model = ai.embed_model()
-            chunks = db.chunks_for(doc_id, model)
-            if not chunks:
-                try:
-                    search.index_and_record(doc_id, ai, cfg)
-                    chunks = db.chunks_for(doc_id, model)
-                except Exception as e:                       # 색인 실패는 질문 실패가 아니다 — 앞부분만 쓰고 알린다
-                    log.warning("질문 중 색인 실패 document=%s: %s", doc_id, e)
-            if chunks:
-                mode = "retrieved"
-                sources = [{"page_no": c["page_no"], "text": c["text"]} for c in chunks]
-                vectors = [c["embedding"] for c in chunks]
-            else:
-                mode, note = "partial", PARTIAL_NOTE
-                sources, total = [], 0
-                for p in pages:                              # 앞쪽 쪽부터 예산만큼 (첫 쪽이 예산보다 길면 잘라서)
-                    if sources and total + len(p["text"]) > budget:
-                        break
-                    sources.append({**p, "text": p["text"][:budget - total]})
-                    total += len(sources[-1]["text"])
+        mode, note, sources, vectors = _select_sources(doc_id, pages, budget, ai, cfg)
         emit = (lambda ev: on_progress({"delta": ev["delta"]})) if on_progress else None
         result = execution.compute("ask", cfg, ai, ("local", question, history, sources, vectors, s.ask.top_k), emit)
         execution.check()
