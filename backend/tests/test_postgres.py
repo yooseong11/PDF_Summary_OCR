@@ -1,15 +1,13 @@
-"""PostgreSQL 전환으로 생긴 동작 (스키마 제약, 검색어 이스케이프, pgvector, SQLite 이전)."""
+"""PostgreSQL 전환으로 생긴 동작 (스키마 제약, 검색어 이스케이프, pgvector)."""
 from __future__ import annotations
 
 import json
-import sqlite3
 
-import numpy as np
 import psycopg
 import pytest
 
 from app import db
-from scripts.migrate_sqlite import migrate
+from app.services.ai import FakeAI
 from conftest import TEST_DB, upload
 
 
@@ -38,18 +36,17 @@ def test_schema_constraints_and_cascade(client, digital_pdf):
         assert counts() == [0, 0, 0, 0]
 
 
+class LongAI(FakeAI):
+    def chat(self, llm, system, prompt, schema=None, on_text=None):
+        raw, m = super().chat(llm, system, prompt, schema, on_text=on_text)
+        if schema:
+            d = json.loads(raw)
+            d["keywords"] = [{"word": "가" * 150, "category": "분" * 80}]
+            raw = json.dumps(d, ensure_ascii=False)
+        return raw, m
+
+
 def test_long_keyword_and_filename_fit_column_limits(client, digital_pdf):
-    from app.services.ai import FakeAI
-
-    class LongAI(FakeAI):
-        def chat(self, llm, system, prompt, schema=None):
-            raw, m = super().chat(llm, system, prompt, schema)
-            if schema:
-                d = json.loads(raw)
-                d["keywords"] = [{"word": "가" * 150, "category": "분" * 80}]
-                raw = json.dumps(d, ensure_ascii=False)
-            return raw, m
-
     client.app.state.ai = LongAI()
     long_name = "아" * 300 + ".pdf"
     doc = upload(client, digital_pdf, long_name).json()["document_id"]
@@ -97,36 +94,3 @@ def test_init_reports_unreachable_db():
     with pytest.raises(db.DBUnavailable, match="DATABASE_URL"):
         db.init("postgresql://nobody:x@127.0.0.1:1/none?connect_timeout=2")
 
-
-def test_migrate_from_sqlite(tmp_path, make_client):
-    """v0.05 SQLite 스키마로 만든 데이터 → PostgreSQL. ID 유지, 차원 다른 청크 건너뜀, 재실행 안전."""
-    src = tmp_path / "old.db"
-    con = sqlite3.connect(src)
-    con.executescript("""
-    CREATE TABLE documents (id INTEGER PRIMARY KEY, file_name TEXT, stored_path TEXT, file_size INTEGER, file_type TEXT,
-      page_count INTEGER, ocr_used INTEGER, ocr_model TEXT, extract_s REAL, created_at TEXT);
-    CREATE TABLE pages (document_id INTEGER, page_no INTEGER, text TEXT, source TEXT);
-    CREATE TABLE summaries (document_id INTEGER, overview TEXT, key_points TEXT, conclusion TEXT, llm TEXT,
-      llm_model TEXT, elapsed_s REAL, created_at TEXT);
-    CREATE TABLE keywords (document_id INTEGER, idx INTEGER, word TEXT, category TEXT, pages TEXT);
-    CREATE TABLE chunks (document_id INTEGER, idx INTEGER, page_no INTEGER, text TEXT, model TEXT, vector BLOB);
-    """)
-    con.execute("INSERT INTO documents VALUES (7,'옛 문서.pdf','/x/a.pdf',100,'pdf',1,0,NULL,1.5,'2026-11-28T09:53:00')")
-    con.execute("INSERT INTO pages VALUES (7,1,'원문','text_layer')")
-    con.execute("INSERT INTO summaries VALUES (7,'개요','[{\"title\":\"t\",\"description\":\"d\"}]','결론','local','m',3.2,'2026-11-28T09:54:00')")
-    con.execute("INSERT INTO keywords VALUES (7,0,'원문','주제','[1]')")
-    con.execute("INSERT INTO chunks VALUES (7,0,1,'원문','bge-m3:Q8_0',?)", (np.ones(1024, np.float32).tobytes(),))
-    con.execute("INSERT INTO chunks VALUES (7,1,1,'원문','fake-embed',?)", (np.ones(256, np.float32).tobytes(),))
-    con.commit(); con.close()
-
-    with make_client() as c:                         # 스키마 준비
-        pass
-    stats = migrate(src, TEST_DB)
-    assert stats == {"documents": 1, "skipped": 0, "chunks": 1, "chunks_skipped": 1}
-    assert migrate(src, TEST_DB)["skipped"] == 1     # 다시 실행해도 중복 없음
-    with make_client() as c:
-        d = c.get("/api/documents/7").json()
-        assert d["file_name"] == "옛 문서.pdf" and d["summary"]["key_points"][0]["title"] == "t"
-        assert d["keywords"] == [{"word": "원문", "category": "주제", "pages": [1]}]
-        new = upload(c, open(__import__("conftest").SAMPLES / "ko_report.pdf", "rb").read(), "n.pdf").json()
-        assert new["document_id"] == 8               # 자동 번호가 옮긴 ID 뒤로 이어짐

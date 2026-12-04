@@ -141,7 +141,6 @@ documents 1─1..N pages · 1─0..2 summaries(방식마다 1건, 같은 방식�
 - 컬럼 길이(VARCHAR) 초과값은 앱이 잘라 저장 (키워드 100자·분류 50자·파일명 255자는 확장자 유지).
 - TIMESTAMPTZ 는 UTC 로 저장되고, API 는 이 PC 현지 시각으로 돌려줌 (목록의 업로드일이 하루 밀리지 않게).
 - 테스트: 운영 DB 와 분리된 `pdfbrief_test` (MIG-09). 이름이 `_test` 로 끝나지 않으면 테스트가 거부. 테스트마다 TRUNCATE.
-- 기존 SQLite 데이터는 `python -m scripts.migrate_sqlite` 로 이전 (문서 ID 유지, 재실행 안전, 1024차원이 아닌 청크는 건너뛰고 reindex 안내).
 - 산출물과 다른 점: 운영자 매뉴얼은 `docker cp schema.sql` 로 테이블을 만들지만, 백엔드가 자동 적용하므로 이 단계는 선택 (v0.29 부터 파일은 `migrations/001_baseline.sql`, psql 로 직접 넣어도 되지만 `schema_version` 에는 기록되지 않으니 `python -m app.migrations` 를 쓸 것).
 
 ### D13. 한글(.hwp/.hwpx)은 PDF 로 변환해 기존 경로로 처리 (2026-11-30)

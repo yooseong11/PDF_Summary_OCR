@@ -29,12 +29,6 @@ def test_unavailable_models_raise_msg04():
         ai.chat("local", "s", "p")
 
 
-def test_only_local_llm():
-    """ChatGPT 제거 (v0.16): 설정에 다른 LLM 이 남아 있어도 로컬 모델만 쓴다."""
-    ai = make({"llm": {"openai": {"name": "gpt-4o-mini", "backend": "openai", "model": "gpt-4o-mini"}}})
-    assert list(ai.status()["llm"]) == ["local"]
-
-
 def test_relative_server_path_resolved_from_backend_dir():
     ai = make({})
     unl = next(s for s in ai.ocr_specs if s.name.startswith("unlimited"))

@@ -59,7 +59,6 @@ docker exec pdfbrief-db createdb -U pdfbrief pdfbrief_test           # 테스트
 **이전 버전(SQLite)에서 쓰던 데이터가 있으면** 한 번 옮깁니다 (`backend/data/pdfbrief.db` → PostgreSQL, 문서 ID 유지, 여러 번 실행해도 안전):
 
 ```bash
-cd backend && uv run python -m scripts.migrate_sqlite
 ```
 
 ### HWP 변환기 (한글 파일을 받으려면)

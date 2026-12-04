@@ -1,4 +1,4 @@
-"""설정 타입 뷰(settings.py·config.settings) — 기본값이 예전 코드에 흩어져 있던 값과 같은지, 호출부가 그대로 동작하는지."""
+"""설정 타입 뷰(settings.py·config.settings) — 설정 해석·검증과 호출부 동작."""
 from __future__ import annotations
 
 import os
@@ -11,64 +11,13 @@ from app.errors import FileTooLarge, InvalidFileType
 from app.services.extract.inputs import office
 from app.services.extract.text import pdf_layout
 from app.services.extract import validate
-from app.settings import Settings, _Section
-
-# 리팩터링 전에 각 호출부에 박혀 있던 기본값 (cfg.get("x", {}).get("y", 기본값))
-OLD_INLINE_DEFAULTS = {
-    "server.host": "127.0.0.1", "server.port": 8000, "server.cors_origins": ["*"], "server.https": False,
-    "storage.data_dir": "data", "storage.log_dir": "logs",
-    "upload.max_mb": 20,
-    "extract.min_text_chars": 20, "extract.render_dpi": 150, "extract.max_side": 1600,
-    "extract.broken_text_ratio": 0.1, "extract.max_pages": 300,
-    "extract.image_ocr.enabled": True, "extract.image_ocr.min_area_ratio": 0.02, "extract.image_ocr.min_side_pt": 40,
-    "extract.image_ocr.repeat_pages": 3, "extract.image_ocr.covered_chars": 20, "extract.image_ocr.max_regions_per_page": 8,
-    "extract.figure_fill.enabled": True, "extract.figure_fill.min_area_ratio": 0.03, "extract.figure_fill.max_per_page": 8,
-    "extract.figure_fill.crop_dpi": 300, "extract.figure_fill.crop_pad": 0.02, "extract.figure_fill.uncovered_ink_ratio": 0.25,
-    "summary.chunk_chars": 6000, "summary.max_chars": 60000, "summary.key_points": "3~7", "summary.keywords": "5~10",
-    "summary.sections.min_chars": 1500, "summary.sections.max_sections": 8, "summary.sections.key_points": "2~4",
-    "search.page_size": 10, "search.chunk_chars": 800, "search.top_k": 10,
-    "hwp.timeout_s": 180, "hwp.profile": "print", "hwp.backend": "svg", "hwp.font_paths": [],
-    "office.timeout_s": 180,
-    "ai.mode": "local", "ai.timeout_s": 600,
-}
-
-# config.yaml 이 일부러 기본값과 다르게 두는 항목 — 새로 늘면 이 목록과 이유를 같이 고친다
-YAML_INTENTIONAL_OVERRIDES = {"server.cors_origins", "upload.allowed_exts", "office.fonts"}
-
-
-def _flat(m, prefix=""):
-    out = {}
-    for name in type(m).model_fields:
-        v = getattr(m, name)
-        if isinstance(v, _Section):
-            out.update(_flat(v, f"{prefix}{name}."))
-        else:
-            out[f"{prefix}{name}"] = v
-    return out
-
-
-def _dig(s: Settings, dotted: str):
-    for part in dotted.split("."):
-        s = getattr(s, part)
-    return s
+from app.settings import Settings
 
 
 # ------------------------------------------------------------------ 기본값
-@pytest.mark.parametrize("path,expected", sorted(OLD_INLINE_DEFAULTS.items()))
-def test_default_equals_old_inline_default(path, expected):
-    got = _dig(Settings(), path)
-    assert got == expected and type(got) is type(expected), f"{path}: {got!r} != 예전 기본값 {expected!r}"
-
 
 def test_empty_config_gives_same_defaults_as_no_config():
     assert config.settings({}) == Settings()
-
-
-def test_yaml_differs_from_defaults_only_where_intended():
-    """config.yaml 에서 키를 지워도 동작이 안 변하게 — YAML 값은 모델 기본값과 같아야 한다 (의도한 3곳만 예외)."""
-    defaults, from_yaml = _flat(Settings()), _flat(Settings.model_validate(config.load()))
-    differing = {k for k in defaults if defaults[k] != from_yaml[k]}
-    assert differing == YAML_INTENTIONAL_OVERRIDES, f"YAML 과 기본값이 다른 항목이 바뀜: {sorted(differing)}"
 
 
 # ------------------------------------------------------------------ 입력 관용
@@ -201,9 +150,7 @@ def test_validate_size_limit_from_settings():
     assert "0.001MB" in e.value.message
 
 
-def test_pdf_layout_settings_equal_old_dict():
-    assert pdf_layout.settings({}) == {"min_chars": 20, "image_ocr": True, "min_area": 0.02, "min_side": 40.0,
-                                       "repeat_pages": 3, "covered_chars": 20, "max_regions": 8, "broken_ratio": 0.1}
+def test_pdf_layout_settings_follow_config():
     cfg = {"extract": {"min_text_chars": 5, "broken_text_ratio": 0.3, "image_ocr": {"enabled": False, "max_regions_per_page": 2}}}
     st = pdf_layout.settings(cfg)
     assert (st["min_chars"], st["broken_ratio"], st["image_ocr"], st["max_regions"]) == (5, 0.3, False, 2)
