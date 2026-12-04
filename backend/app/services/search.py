@@ -18,8 +18,8 @@ import numpy as np
 from .. import config, db
 from ..errors import AIFailed, AITimeout, AIUnavailable, IndexFailed, NotFound
 from .ai import AIService
+from .textutil import strip_block_markers
 
-from model_bench.text_blocks import strip_block_markers
 
 log = logging.getLogger("pdfbrief.search")
 

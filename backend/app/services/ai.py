@@ -20,7 +20,7 @@ import httpx
 from .. import config
 from ..errors import AIFailed, AITimeout, AIUnavailable
 
-from model_bench.text_blocks import BLOCK_MARKER as _BLOCK_MARKER
+from .textutil import strip_block_markers
 
 log = logging.getLogger("pdfbrief.ai")
 
@@ -205,7 +205,7 @@ class FakeAI(AIService):
         time.sleep(self.delay_s)
         text = prompt.rsplit("[문서]", 1)[-1]   # 마지막 [문서] 표시 뒤가 실제 문서
         sents = [s.strip() for s in re.split(r"(?<=[.!?다])\s+", re.sub(r"\s+", " ", text)) if len(s.strip()) > 10]
-        words = [_josa_strip(w) for w in _WORD.findall(_BLOCK_MARKER.sub("", text))]
+        words = [_josa_strip(w) for w in _WORD.findall(strip_block_markers(text))]
         common = [w for w, _ in Counter(w for w in words if len(w) >= 2 and w not in _STOP).most_common(12)]
         if not schema:
             return "\n".join(f"- {s}" for s in sents[:5]) or "- (내용 없음)", "fake-llm"

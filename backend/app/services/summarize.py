@@ -18,9 +18,8 @@ import time
 from .. import config
 from ..errors import AIFailed
 from .ai import AIService
-from .textutil import squash
+from .textutil import squash, strip_block_markers
 
-from model_bench.text_blocks import strip_block_markers
 
 log = logging.getLogger("pdfbrief.summary")
 
