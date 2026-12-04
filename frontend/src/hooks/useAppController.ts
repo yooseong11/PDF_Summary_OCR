@@ -1,3 +1,4 @@
+import { useUpload } from './useUpload'
 import { useDocument } from './useDocument'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ApiError, api, toApiError } from '../api/client'
@@ -9,8 +10,8 @@ import type { ExtractProgress } from '../lib/progress'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { documentUrl, parseRoute } from '../routes'
 import { type ExtractKind, type Stage } from '../components/Processing'
-import { DEFAULT_EXTS, checkFile, isHwp, isOffice, pdfName } from '../lib/files'
-import { HWP_UNAVAILABLE, OFFICE_UNAVAILABLE, MSG } from '../messages'
+import { isHwp, isOffice, pdfName } from '../lib/files'
+import { MSG } from '../messages'
 // 화면 흐름 (화면 정의서 2장): SCR-01 업로드 → SCR-02 처리 중 → 성공: SCR-03/04 결과 · 실패: 오류 → 다시 시도
 //                              SCR-05 문서 목록 → 저장된 결과 열기(다시 요약하지 않음)
 
@@ -41,12 +42,8 @@ export function useAppController() {
   }
   const [cfg, setCfg] = useState<ClientConfig | null>(null)
   const [cfgError, setCfgError] = useState<string | null>(null)
-  const [file, setFile] = useState<File | null>(null)
-  const [fileError, setFileError] = useState<string | null>(null)
   const [previewRequest, setPreviewRequest] = useState<{ status: 'idle' | 'loading' } | { status: 'error'; message: string }>({ status: 'idle' })
   const savedRequest = useRef(0)
-  const [preview, setPreview] = useState({ pages: 1, needsOcr: false })
-  const [converted, setConverted] = useState<File | null>(null)   // HWP 를 변환한 PDF (업로드 후 미리보기용)
   const [summaryMode, setSummaryMode] = useState<SummaryMode>('default')       // 요약 방식: 기본 / 구간별
   const [job, setJob] = useState<Job>({ stage: 'idle' })
   const [result, setResult] = useState<DocumentDetail | null>(null)
@@ -118,30 +115,24 @@ export function useAppController() {
   useEffect(loadConfig, [loadConfig])
 
   const busy = job.stage === 'uploading' || job.stage === 'extracting' || job.stage === 'summarizing'
-  const allowed = cfg?.allowed_exts ?? DEFAULT_EXTS
-  const maxMb = cfg?.max_upload_mb ?? 20
   const timeoutS = cfg?.ai_timeout_s ?? 600
 
-  const chooseFile = (f: File) => {
-    if (location.pathname !== '/') {
-      handledUrl.current = '/'
-      void navigate('/')
-    }
-    // 고르는 즉시 형식·크기 검사 (MSG-01/02). HWP 는 서버에 변환기가 없으면 미리 막는다
-    const err = checkFile(f, allowed, maxMb)
-      ?? (isHwp(f) && cfg?.hwp?.available === false ? HWP_UNAVAILABLE : null)
-      ?? (isOffice(f) && cfg?.office?.available === false ? OFFICE_UNAVAILABLE : null)
-    clearBlockLink()
-    savedRequest.current += 1
-    setModeLoading(false)
-    setPreviewRequest({ status: 'idle' })
-    setFileError(err)
-    setFile(err ? null : f)
-    setConverted(null)
-    setResult(null)
-    setJob({ stage: 'idle' })
-    setResultTab('summary')
-  }
+  const { file, setFile, fileError, setFileError, converted, setConverted,
+    preview, setPreview, allowed, maxMb, chooseFile, uploadFile } = useUpload({
+    cfg, requestRef: savedRequest, setJob,
+    onChoose: () => {
+      if (location.pathname !== '/') {
+        handledUrl.current = '/'
+        void navigate('/')
+      }
+      clearBlockLink()
+      setModeLoading(false)
+      setPreviewRequest({ status: 'idle' })
+      setResult(null)
+      setJob({ stage: 'idle' })
+      setResultTab('summary')
+    },
+  })
 
   /** 시작하기 / 다시 시도. summaryOnly: 업로드가 이미 끝났으면 IF-02 만 다시 */
   const run = async (summaryOnly: boolean) => {
@@ -173,31 +164,7 @@ export function useAppController() {
     try {
       if (docId === undefined) {
         if (!file) return
-        const srcFile = file   // 화면 파일이 바뀌어도 이 실행은 처음 고른 파일로 간다
-        setJob({ stage: 'uploading', uploadPct: 0, startedAt })
-        const up = await api.upload(srcFile, {
-          timeoutMs: (timeoutS * Math.max(1, preview.pages) + 60) * 1000,
-          // 이 실행이 아직 화면 주인일 때만 진행을 그린다 — 처리 중에 다른 파일을 올리면(대기열) 예전 업로드의
-          // 진행(예: 쪽 8/10)이 새 파일 화면에 섞여 들어가던 것 방지
-          onProgress: (pct) => { if (request === savedRequest.current) setJob((j) => (j.stage === 'uploading' ? { ...j, uploadPct: pct } : j)) },
-          onUploaded: () => { if (request === savedRequest.current) setJob((j) => (j.stage === 'uploading' ? { ...j, stage: 'extracting' } : j)) },
-          onExtractProgress: (p) => {
-            if (request === savedRequest.current) {
-              setJob((j) => (j.stage === 'uploading' || j.stage === 'extracting' ? { ...j, stage: 'extracting', progress: p } : j))
-            }
-          },
-        })
-        docId = up.document_id
-        if (isHwp(srcFile) || isOffice(srcFile)) {           // 변환 PDF 로 미리보기 교체 (실패해도 요약은 계속)
-          const reqSnap = request
-          api.original(up.document_id, pdfName(srcFile.name)).then(
-            (original) => {
-              // 늦게 도착한 예전 문서의 변환본이 지금 화면을 덮지 않게 (다른 파일 열기·새 실행은 request 를 올린다)
-              if (reqSnap !== savedRequest.current) return
-              setConverted(original)
-            },
-            () => undefined)
-        }
+        docId = await uploadFile(file, request, startedAt)
       }
       const id = docId
       // 작업 큐에 등록 후 완료까지 대기 (WS 실시간). 동시 요청은 서버에서 순차 처리.
