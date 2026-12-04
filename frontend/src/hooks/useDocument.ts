@@ -4,6 +4,7 @@ import type { DocumentDetail, JobInfo, SummaryMode } from '../api/types'
 import type { Job } from './useAppController'
 import { findActiveJob } from '../lib/jobs'
 import { isHwp, isOffice, pdfName } from '../lib/files'
+import type { ResultTab } from '../lib/seg'
 
 type Setter<T> = Dispatch<SetStateAction<T>>
 interface Options {
@@ -20,7 +21,7 @@ interface Options {
   setPreviewRequest: Setter<{ status: 'idle' | 'loading' } | { status: 'error'; message: string }>
   setFileError: Setter<string | null>
   setSummaryMode: Setter<SummaryMode>
-  setResultTab: Setter<'summary' | 'keywords'>
+  setResultTab: Setter<ResultTab>
 }
 
 /** 저장 문서를 조회하며 공유 작업과 같은 요청 번호로 늦은 응답을 무효화한다. */

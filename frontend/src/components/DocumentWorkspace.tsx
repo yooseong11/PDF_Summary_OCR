@@ -1,6 +1,7 @@
 import { KeywordView } from './KeywordView'
 import { PdfPreview } from './PdfPreview'
 import { ErrorState, Processing } from './Processing'
+import { SimilarDocuments } from './SimilarDocuments'
 import { Splitter } from './Splitter'
 import { SummaryView } from './SummaryView'
 import { blockId } from '../lib/blocks'
@@ -51,8 +52,12 @@ export function DocumentWorkspace() {
                   <div className="result-tabs">
                     <button className={resultTab === 'summary' ? 'active' : ''} onClick={() => setResultTab('summary')}>요약</button>
                     <button className={resultTab === 'keywords' ? 'active' : ''} onClick={() => setResultTab('keywords')}>키워드</button>
+                    <button className={resultTab === 'similar' ? 'active' : ''} onClick={() => setResultTab('similar')}>비슷한 문서</button>
                   </div>
-                  {resultTab === 'summary' ? <SummaryView doc={result} onNew={goHome} /> : <KeywordView doc={result} activeBlock={hoveredBlock} blockNavigation={blockNavigation} onNavigated={() => setBlockNavigation(null)} />}
+                  {resultTab === 'summary' && <SummaryView doc={result} onNew={goHome} />}
+                  {resultTab === 'keywords' && <KeywordView doc={result} activeBlock={hoveredBlock} blockNavigation={blockNavigation} onNavigated={() => setBlockNavigation(null)} />}
+                  {/* 탭을 한 번 연 뒤에는 결과를 유지하려고 계속 마운트해 둔다 (처음 열 때 한 번만 찾는다) */}
+                  <SimilarDocuments key={result.document_id} doc={result} active={resultTab === 'similar'} />
                 </>
               )}
             </main>

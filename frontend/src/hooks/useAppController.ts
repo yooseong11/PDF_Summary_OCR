@@ -7,6 +7,7 @@ import { useJobDraft } from '../lib/useJobDraft'
 import { useJobs, waitForJob, waitForJobLink } from '../lib/useJobs'
 import { findActiveJob, isFollowableJob, isPillJob, jobsByDoc, waitIndex } from '../lib/jobs'
 import type { ExtractProgress } from '../lib/progress'
+import type { ResultTab } from '../lib/seg'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { documentUrl, parseRoute } from '../routes'
 import { type ExtractKind, type Stage } from '../components/Processing'
@@ -48,7 +49,7 @@ export function useAppController() {
   const [job, setJob] = useState<Job>({ stage: 'idle' })
   const [result, setResult] = useState<DocumentDetail | null>(null)
   const [modeLoading, setModeLoading] = useState(false)                       // 저장된 다른 방식 결과로 바꾸는 중
-  const [resultTab, setResultTab] = useState<'summary' | 'keywords'>('summary')
+  const [resultTab, setResultTab] = useState<ResultTab>('summary')
   const [hoveredBlock, setHoveredBlock] = useState<string | null>(null)
   const [blockNavigation, setBlockNavigation] = useState<{ id: string } | null>(null)
   const [toast, setToast] = useState<string | null>(null)

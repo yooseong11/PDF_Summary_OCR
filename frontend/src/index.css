@@ -488,3 +488,16 @@ mark.flash, .page-text.flash { box-shadow: 0 0 0 3px var(--highlight) !important
 
 .tabs > a { text-decoration: none; }
 .tabs > a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 문서 상세의 '비슷한 문서' */
+.similar-docs { margin: var(--space-4) 0; }
+.similar-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.similar-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; border-top: 1px solid var(--line); }
+.similar-list li { border-bottom: 1px solid var(--line); }
+.similar-item { width: 100%; display: flex; align-items: baseline; gap: var(--space-3); padding: var(--space-2) var(--space-1);
+  background: transparent; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.similar-item:hover { background: var(--track); }
+.similar-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.similar-item .name-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.similar-kw { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.similar-score { flex: none; }

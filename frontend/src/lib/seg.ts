@@ -8,3 +8,6 @@ export const SUMMARY_MODE_OPTIONS: [SegOption, SegOption] = [
       + '짧거나 구조가 없는 문서는 전체 요약만 나옵니다. 기본보다 시간이 더 걸립니다.',
   },
 ]
+
+/** 결과 화면 탭: 요약 · 키워드 · 비슷한 문서 */
+export type ResultTab = 'summary' | 'keywords' | 'similar'
