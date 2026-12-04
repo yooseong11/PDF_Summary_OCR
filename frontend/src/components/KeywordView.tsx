@@ -1,7 +1,7 @@
-// SCR-04 키워드 분류 결과: 분류별 색 칩 · 범례 · 원문/요약문 하이라이트 · 칩 필터 · 번호 → 원문 위치 이동 (FR-05, FR-08)
+// SCR-04 키워드 분류 결과: 분류별 색 칩 · 범례 · 원문 하이라이트 · 칩 클릭 → 강조 + 원문 위치 이동 (FR-05, FR-08)
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DocumentDetail } from '../api/types'
-import { blockId, blockLabel } from '../lib/blocks'
+import { blockId, blockLabel, type BlockRef } from '../lib/blocks'
 import { categoryColors, firstOccurrences } from '../lib/keywords'
 import { splitTableSegments, type MdSeg } from '../lib/markdown'
 import { Highlighted } from './Highlighted'
@@ -12,27 +12,18 @@ function scrollIntoPane(box: HTMLElement, target: HTMLElement) {
   box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3), behavior: 'smooth' })
 }
 
-export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated }: {
+export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated, onSourceHover, onSourceSelect }: {
   doc: DocumentDetail
   activeBlock?: string | null
   /** PDF 블록 클릭으로 들어온 이동 요청 — 한 번 스크롤하면 onNavigated 로 비운다 (탭을 다시 열 때 또 이동하지 않게) */
   blockNavigation?: { id: string } | null
   onNavigated?: () => void
+  /** 원문 블록에 마우스가 올라가면 그 블록, 벗어나면 null — 미리보기가 같은 쪽이면 상자 색을 바꾼다 */
+  onSourceHover?: (block: BlockRef | null) => void
+  /** 원문 블록을 누르면 그 블록의 쪽 번호 — 미리보기가 그 쪽으로 넘어간다 (글자를 드래그해 고른 경우는 제외) */
+  onSourceSelect?: (page: number) => void
 }) {
   const [selected, setSelected] = useState<number | null>(null)
-  // 키워드가 많거나 폭이 좁으면 두 줄까지만 보이고 '모두 보기'로 펼친다 (원문·요약문이 밀려 내려가지 않게)
-  const chipsRef = useRef<HTMLDivElement>(null)
-  const [chipsOpen, setChipsOpen] = useState(false)
-  const [chipsOverflow, setChipsOverflow] = useState(false)
-  useEffect(() => {
-    const el = chipsRef.current
-    if (!el) return
-    const measure = () => setChipsOverflow(el.scrollHeight > el.clientHeight + 2 || (chipsOpen && el.scrollHeight > 80))
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    measure()
-    return () => ro.disconnect()
-  }, [chipsOpen, doc.keywords])
   const original = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const box = original.current
@@ -42,7 +33,6 @@ export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated }: 
     onNavigated?.()
   }, [blockNavigation, onNavigated])
   const colors = useMemo(() => categoryColors(doc.keywords), [doc.keywords])
-  const s = doc.summary!
 
   const byCategory = useMemo(() => {
     const m = new Map<string, number[]>()
@@ -50,7 +40,7 @@ export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated }: 
     return m
   }, [doc.keywords])
 
-  // 번호 클릭 → 원문 패널에서 키워드가 처음 나온 곳(없으면 등장 페이지)으로 스크롤하고 잠깐 강조
+  // 칩 클릭 → 원문 패널에서 키워드가 처음 나온 곳(없으면 등장 페이지)으로 스크롤하고 잠깐 강조
   const [flash, setFlash] = useState<{ kw: number; page: number | null } | null>(null)
   const jump = (kw: number) => {
     const box = original.current
@@ -58,15 +48,16 @@ export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated }: 
     const target = mark ?? document.getElementById(`orig-page-${doc.keywords[kw].pages[0]}`)
     if (!box || !target) return
     scrollIntoPane(box, target)
-    setSelected(kw)
     setFlash({ kw, page: mark ? null : doc.keywords[kw].pages[0] ?? null })
     setTimeout(() => setFlash(null), 1400)
   }
+  // 칩: 같은 칩을 다시 누르면 전체 보기, 새로 누르면 그 키워드만 강조하고 원문의 첫 위치로 이동
+  const toggle = (i: number) => {
+    if (selected === i) { setSelected(null); return }
+    setSelected(i)
+    jump(i)
+  }
 
-  const marker = (kw: number) => (
-    <button className="kw-no" onClick={() => jump(kw)} title="원문의 해당 위치로 이동">{kw + 1}</button>
-  )
-  // 원문(페이지 순)과 요약문(개요 → 핵심 내용 → 결론 순)에서 각 키워드가 처음 나오는 조각
   // 원문 표시 단위: 쪽 → 블록(제목·본문·표·그림) → 글 조각·표 칸. 키워드 첫 위치는 이 표시 순서대로 계산한다
   // (블록이 없는 쪽 = 빈 쪽·v0.13 이전 문서는 쪽 텍스트 한 덩어리)
   type Cell = { text: string; firsts: Set<number> }
@@ -92,14 +83,10 @@ export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated }: 
         : { ...sg, head: sg.head.map((text) => ({ text, firsts: take() })), rows: sg.rows.map((r) => r.map((text) => ({ text, firsts: take() }))) }),
     })))
   }, [doc])
-  const sumTexts = [s.overview, ...s.key_points.flatMap((p) => [p.title, p.description]), s.conclusion]
-  const sumFirsts = firstOccurrences(sumTexts, doc.keywords)
-  const kp = (i: number, part: 0 | 1) => sumFirsts[1 + i * 2 + part]
-
   return (
     <div className="keywords">
       <div className="chip-bar">
-        <div className={`chips${chipsOpen ? ' open' : ''}`} ref={chipsRef}>
+        <div className="chips">
           {[...byCategory.entries()].map(([cat, idxs]) => idxs.map((i) => {
             const c = colors.get(cat)!
             const k = doc.keywords[i]
@@ -108,19 +95,14 @@ export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated }: 
                 key={i}
                 className={`chip${selected === i ? ' on' : ''}${selected !== null && selected !== i ? ' dim' : ''}`}
                 style={{ background: c.bg, color: c.fg, borderColor: c.fg }}
-                onClick={() => setSelected(selected === i ? null : i)}
-                title={`${cat} · ${k.pages.length ? `p.${k.pages.join(', ')}` : '원문에서 정확히 일치하는 표현 없음'}\n클릭하면 이 키워드만 강조, 다시 누르면 전체`}
+                onClick={() => toggle(i)}
+                title={`${cat} · ${k.pages.length ? `p.${k.pages.join(', ')}` : '원문에서 정확히 일치하는 표현 없음'}\n클릭하면 이 키워드만 강조하고 원문의 첫 위치로 이동, 다시 누르면 전체`}
               >
                 <span className="chip-no">{i + 1}</span>{k.word}
               </button>
             )
           }))}
         </div>
-        {(chipsOverflow || chipsOpen) && (
-          <button type="button" className="chips-toggle" onClick={() => setChipsOpen(!chipsOpen)}>
-            {chipsOpen ? '접기 ▴' : `키워드 ${doc.keywords.length}개 모두 보기 ▾`}
-          </button>
-        )}
         <div className="legend">
           {[...colors.entries()].map(([cat, c]) => (
             <span key={cat}><i style={{ background: c.bg, borderColor: c.fg }} />{cat}</span>
@@ -128,7 +110,7 @@ export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated }: 
         </div>
       </div>
 
-      <div className="two-col">
+      <div className="keyword-source">
         <div className="pane">
           <div className="pane-title">원문</div>
           <div className="pane-body" ref={original}>
@@ -138,7 +120,11 @@ export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated }: 
                 {orig[pi].map((b, bi) => {
                   const id = blockId(doc.document_id, { page: p.page_no, index: bi })
                   return (
-                  <div key={bi} data-block-id={id} className={`${b.type ? `ocr-block ocr-${b.type.toLowerCase()}` : 'pre'}${activeBlock === id ? ' block-linked' : ''}`}>
+                  <div key={bi} data-block-id={id}
+                    onMouseEnter={onSourceHover && (() => onSourceHover({ page: p.page_no, index: bi }))}
+                    onMouseLeave={onSourceHover && (() => onSourceHover(null))}
+                    onClick={onSourceSelect && (() => { if (window.getSelection()?.isCollapsed ?? true) onSourceSelect(p.page_no) })}
+                    className={`${b.type ? `ocr-block ocr-${b.type.toLowerCase()}` : 'pre'}${activeBlock === id ? ' block-linked' : ''}`}>
                     {b.type && <span className="badge block-type">{blockLabel(b.type)}</span>}
                     {b.rescued && <span className="badge rescued" title="그림 읽기 모델(Surya)이 그래프·표에서 읽은 내용 — 수치는 원본과 확인하세요">그림 판독</span>}
                     {b.segs.length === 0 && b.type ? (
@@ -164,25 +150,6 @@ export function KeywordView({ doc, activeBlock, blockNavigation, onNavigated }: 
                 })}
               </section>
             ))}
-          </div>
-        </div>
-        <div className="pane">
-          <div className="pane-title">요약문</div>
-          <div className="pane-body">
-            <h4>개요</h4>
-            <p><Highlighted text={s.overview} keywords={doc.keywords} colors={colors} selected={selected} afterFirst={marker} firsts={sumFirsts[0]} /></p>
-            <h4>핵심 내용</h4>
-            <ol className="points">
-              {s.key_points.map((p, i) => (
-                <li key={i}>
-                  <strong><Highlighted text={p.title} keywords={doc.keywords} colors={colors} selected={selected} afterFirst={marker} firsts={kp(i, 0)} /></strong>
-                  {' — '}
-                  <Highlighted text={p.description} keywords={doc.keywords} colors={colors} selected={selected} afterFirst={marker} firsts={kp(i, 1)} />
-                </li>
-              ))}
-            </ol>
-            <p className="conclusion"><Highlighted text={s.conclusion} keywords={doc.keywords} colors={colors} selected={selected} afterFirst={marker} firsts={sumFirsts[sumFirsts.length - 1]} /></p>
-            <div className="muted small">번호를 누르면 원문의 해당 위치로 이동합니다.</div>
           </div>
         </div>
       </div>

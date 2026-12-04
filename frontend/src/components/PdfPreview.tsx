@@ -54,7 +54,7 @@ function ZoomButton({ onClick }: { onClick: () => void }) {
   )
 }
 
-export function PdfPreview({ request, file, onInfo, overlayPages, onBlockHover, onBlockClick }: {
+export function PdfPreview({ request, file, onInfo, overlayPages, onBlockHover, onBlockClick, highlightBlock, pageRequest }: {
   request?: { status: 'idle' | 'loading' } | { status: 'error'; message: string }
   file: File | null
   onInfo?: (i: { pages: number; needsOcr: boolean }) => void
@@ -63,6 +63,10 @@ export function PdfPreview({ request, file, onInfo, overlayPages, onBlockHover, 
   /** 둘 다 없으면 블록은 표시만 하고 누를 수 없다 (원문과 이을 결과가 없을 때) */
   onBlockHover?: (block: BlockRef | null) => void
   onBlockClick?: (block: BlockRef) => void
+  /** 원문에서 마우스가 올라간 블록 — 지금 보는 쪽의 블록이면 상자 색을 바꾼다 */
+  highlightBlock?: BlockRef | null
+  /** 원문 블록 클릭 → 이 쪽으로 넘어간다 (seq 가 바뀔 때마다 이동) */
+  pageRequest?: { page: number; seq: number } | null
 }) {
   const [showBlocks, setShowBlocks] = useState(true)
   // 마우스와 키보드 초점을 따로 기억해, 한쪽이 빠져도 다른 쪽이 가리키는 블록은 계속 강조한다
@@ -81,7 +85,7 @@ export function PdfPreview({ request, file, onInfo, overlayPages, onBlockHover, 
           const [x1, y1, x2, y2] = b.bbox
           const ref: BlockRef = { page: pageNo, index: i }
           const common = {
-            className: `block-box bbox-${b.type.toLowerCase()}`,
+            className: `block-box bbox-${b.type.toLowerCase()}${highlightBlock?.page === pageNo && highlightBlock.index === i ? ' source-linked' : ''}`,
             title: `${i + 1} · ${b.type}`,
             style: { left: `${x1 / 10}%`, top: `${y1 / 10}%`, width: `${(x2 - x1) / 10}%`, height: `${(y2 - y1) / 10}%` },
           }
@@ -113,6 +117,13 @@ export function PdfPreview({ request, file, onInfo, overlayPages, onBlockHover, 
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [thumbsBox, setThumbsBox] = useState<HTMLDivElement | null>(null)
   const [current, setCurrent] = useState(1)
+  // 같은 요청(seq)은 한 번만 적용한다 — 문서가 다시 읽혀도 예전 클릭 위치로 되돌아가지 않게
+  const handledSeq = useRef(0)
+  useEffect(() => {
+    if (!pageRequest || !doc || pageRequest.seq === handledSeq.current) return
+    handledSeq.current = pageRequest.seq
+    if (pageRequest.page >= 1 && pageRequest.page <= doc.numPages) setCurrent(pageRequest.page)
+  }, [pageRequest, doc])
   // 지금 보이는 쪽의 블록만 강조한다. 쪽을 넘기거나(넘김 버튼·썸네일·확대 창 어느 경로든)
   // 블록 표시를 끄거나 버튼이 사라지면 남아 있던 마우스·초점 기록은 무시된다
   const pointed = mouseBlock ?? focusBlock

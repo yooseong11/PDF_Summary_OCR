@@ -13,6 +13,7 @@ import { documentUrl, parseRoute } from '../routes'
 import { type ExtractKind, type Stage } from '../components/Processing'
 import { isHwp, isOffice, pdfName } from '../lib/files'
 import { MSG } from '../messages'
+import type { BlockRef } from '../lib/blocks'
 // 화면 흐름 (화면 정의서 2장): SCR-01 업로드 → SCR-02 처리 중 → 성공: SCR-03/04 결과 · 실패: 오류 → 다시 시도
 //                              SCR-05 문서 목록 → 저장된 결과 열기(다시 요약하지 않음)
 
@@ -52,12 +53,15 @@ export function useAppController() {
   const [resultTab, setResultTab] = useState<ResultTab>('summary')
   const [hoveredBlock, setHoveredBlock] = useState<string | null>(null)
   const [blockNavigation, setBlockNavigation] = useState<{ id: string } | null>(null)
+  // 원문 → 미리보기: 마우스가 올라간 원문 블록(같은 쪽이면 상자 색이 바뀜), 클릭하면 미리보기 쪽 이동 요청 (seq 로 같은 쪽 재요청도 구분)
+  const [sourceBlock, setSourceBlock] = useState<BlockRef | null>(null)
+  const [previewPageRequest, setPreviewPageRequest] = useState<{ page: number; seq: number } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   // 요약 작업 실시간 구독 (WCS 대기열·이어보기). WS 끊김 시 run/openSaved 의 폴백 폴링이 이어받는다
   const { jobs: liveJobs, totalActive, connected: jobsConnected } = useJobs()
   const shownTotal = totalActive
   const liveByDoc = jobsByDoc(liveJobs)
-  const clearBlockLink = () => { setBlockNavigation(null); setHoveredBlock(null) }
+  const clearBlockLink = () => { setBlockNavigation(null); setHoveredBlock(null); setSourceBlock(null); setPreviewPageRequest(null) }
 
   /** 진행중 작업을 화면에 이어붙인다 (목록·알약에서 선택 시). 완료되면 결과 로드 (WS 대기) */
   const followJob = async (j0: JobInfo) => {
@@ -379,6 +383,7 @@ export function useAppController() {
     maxMb, openJob, openSaved, pillJobs, preview, previewFile,
     previewRequest, queueNote, result,
     resultTab, run, savedLoading, setBlockNavigation, setHoveredBlock,
+    sourceBlock, setSourceBlock, previewPageRequest, setPreviewPageRequest,
     setPreview, setResultTab, showWorkspace, shownFileError,
     shownTotal, summaryDraft, summaryMode, tab, toast, totalActive,
   }
