@@ -14,22 +14,22 @@ import sys
 import uvicorn
 
 from . import config
-from .main import TLS_ACTIVE_ENV, check_tls, setup_logging
+from .main import check_tls, setup_logging
 
 
 def main(argv: list[str] | None = None) -> int:
     cfg = config.get()
-    srv = cfg.get("server", {}) or {}
+    srv = config.settings(cfg).server
     ap = argparse.ArgumentParser(prog="python -m app", description="Dr.Doc(똑똑) 백엔드")
-    ap.add_argument("--host", default=srv.get("host", "127.0.0.1"))
-    ap.add_argument("--port", type=int, default=int(srv.get("port", 8000)))
+    ap.add_argument("--host", default=srv.host)
+    ap.add_argument("--port", type=int, default=srv.port)
     args = ap.parse_args(argv)
 
     setup_logging(cfg)
     t = config.tls(cfg)
     kw: dict = {}
     if t.enabled:
-        os.environ[TLS_ACTIVE_ENV] = "1"
+        config.mark_tls_launched()
         try:
             check_tls(cfg)                                     # 파일이 없으면 이유를 로그에 남기고 종료
         except RuntimeError:

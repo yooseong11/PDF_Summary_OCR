@@ -15,7 +15,7 @@ import re
 
 import numpy as np
 
-from .. import db
+from .. import config, db
 from ..errors import AIFailed, AITimeout, AIUnavailable, IndexFailed, NotFound
 from .ai import AIService
 
@@ -96,7 +96,7 @@ def _embed_chunks(ai: AIService, chunks: list[dict], depth: int = 0) -> tuple[li
 
 def index_document(doc_id: int, ai: AIService, cfg: dict) -> int:
     pages = db.get_pages(doc_id)
-    chunks = chunk_pages(pages, int(cfg.get("search", {}).get("chunk_chars", 800)))
+    chunks = chunk_pages(pages, config.settings(cfg).search.chunk_chars)
     if not chunks:
         return 0
     done, model = [], ai.embed_model()
@@ -166,7 +166,7 @@ def reindex(ai: AIService, cfg: dict, document_id: int | None = None) -> dict:
 def similar(ai: AIService, cfg: dict, q: str | None = None, document_id: int | None = None,
             top_k: int | None = None) -> tuple[list[tuple[int, float]], int]:
     """[(document_id, score)] 유사도 높은 순, 색인된 문서 수."""
-    top_k = top_k or int(cfg.get("search", {}).get("top_k", 10))
+    top_k = top_k or config.settings(cfg).search.top_k
     model = ai.embed_model()
     indexed = db.indexed_count(model)
     if document_id is not None:

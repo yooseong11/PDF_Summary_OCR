@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
+from ... import config
 from ..ai import AIService
 
 log = logging.getLogger("pdfbrief.extract")
@@ -36,14 +37,12 @@ class Ctx:
 
     @classmethod
     def from_cfg(cls, cfg: dict, ai: AIService, on_progress=None) -> "Ctx":
-        ex = cfg.get("extract", {})
-        fx = ex.get("figure_fill", {}) or {}
+        ex = config.settings(cfg).extract
+        fx = ex.figure_fill
         return cls(ai=ai, on_progress=on_progress,
-                   dpi=int(ex.get("render_dpi", 150)), max_side=int(ex.get("max_side", 1600)),
-                   max_pages=int(ex.get("max_pages", 300)),
-                   fig_on=bool(fx.get("enabled", True)), fig_min=float(fx.get("min_area_ratio", 0.03)),
-                   fig_max=int(fx.get("max_per_page", 8)), fig_uncovered=float(fx.get("uncovered_ink_ratio", 0.25)),
-                   crop_dpi=int(fx.get("crop_dpi", 300)), pad=float(fx.get("crop_pad", 0.02)))
+                   dpi=ex.render_dpi, max_side=ex.max_side, max_pages=ex.max_pages,
+                   fig_on=fx.enabled, fig_min=fx.min_area_ratio, fig_max=fx.max_per_page,
+                   fig_uncovered=fx.uncovered_ink_ratio, crop_dpi=fx.crop_dpi, pad=fx.crop_pad)
 
     def used(self, name: str) -> None:
         if name and name not in self.models:

@@ -22,6 +22,8 @@ import zipfile
 from functools import lru_cache
 from pathlib import Path
 
+from .. import config
+
 log = logging.getLogger("pdfbrief.office")
 
 DEFAULT_FONTS = ["Malgun Gothic", "Apple SD Gothic Neo", "NanumGothic", "Noto Sans CJK KR", "Noto Sans KR"]
@@ -76,7 +78,7 @@ def _key(name: str) -> str:
 
 def pick_font(cfg: dict) -> tuple[str, tuple[Path, ...]] | None:
     """config office.fonts 후보 중 설치된 첫 번째 (이름, 글꼴 파일들). 없으면 None (글꼴을 바꾸지 않음)."""
-    cands = (cfg.get("office", {}) or {}).get("fonts") or DEFAULT_FONTS
+    cands = config.settings(cfg).office.fonts or DEFAULT_FONTS
     have = installed_families()
     for c in cands:
         if _key(c) in have:

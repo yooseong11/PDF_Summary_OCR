@@ -5,6 +5,7 @@ import io
 import zipfile
 from pathlib import Path
 
+from ... import config
 from ...errors import FileTooLarge, InvalidFileType
 from .. import office
 
@@ -47,11 +48,11 @@ def _is_office_xml(data: bytes, ext: str) -> bool:
 
 def validate(data: bytes, filename: str, cfg: dict) -> str:
     """통과하면 'pdf' | 'image' | 'hwp' | 'office' 반환."""
-    up = cfg.get("upload", {})
+    up = config.settings(cfg).upload
     ext = Path(filename).suffix.lower()
-    if ext not in up.get("allowed_exts", list(SIGNATURES)):
+    if ext not in (up.allowed_exts if up.allowed_exts is not None else list(SIGNATURES)):
         raise InvalidFileType(f"허용되지 않은 확장자: {ext or '(없음)'}")
-    max_mb = float(up.get("max_mb", 20))
+    max_mb = float(up.max_mb)
     if len(data) > max_mb * 1024 * 1024:
         raise FileTooLarge(f"{len(data) / 2**20:.1f}MB > {max_mb:g}MB", message=f"파일 크기는 {max_mb:g}MB 이하여야 합니다.")
     if not len(data):

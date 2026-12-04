@@ -77,7 +77,7 @@ def find_soffice() -> str | None:
 
     순서: 환경변수(LIBREOFFICE_BIN·SOFFICE_BIN) → PATH → macOS 앱 → Windows 기본 설치 위치.
     """
-    env = os.environ.get("LIBREOFFICE_BIN") or os.environ.get("SOFFICE_BIN")
+    env = config.office_system_bin_env()
     if env and Path(env).exists():
         return env
     for name in ("soffice", "soffice.bin"):
@@ -94,12 +94,12 @@ def find_soffice() -> str | None:
 
 def find_bin(cfg: dict) -> str:
     """쓸 수 있는 soffice 실행 파일 경로. 없으면 ExtractFailed."""
-    office = cfg.get("office", {}) or {}
+    office = config.settings(cfg).office
     cands = []
-    if office.get("bin"):
-        cands.append(str(config.resolve(office["bin"])))
-    if os.environ.get("OFFICE_BIN"):
-        cands.append(os.environ["OFFICE_BIN"])
+    if office.bin:
+        cands.append(str(config.resolve(office.bin)))
+    if config.office_bin_env():
+        cands.append(config.office_bin_env())
     for c in cands:
         if c and Path(c).is_file() and os.access(c, os.X_OK):
             return c
@@ -120,8 +120,7 @@ def available(cfg: dict) -> tuple[bool, str]:
 
 def to_pdf(data: bytes, suffix: str, cfg: dict) -> tuple[bytes, dict]:
     """Office 바이트 → (PDF 바이트, {"font": 바꾼 글꼴 또는 None}). 실패하면 ExtractFailed."""
-    office = cfg.get("office", {}) or {}
-    timeout = float(office.get("timeout_s", 180))
+    timeout = float(config.settings(cfg).office.timeout_s)
     exe = find_bin(cfg)
     suffix = sniff_suffix(data, suffix.lower() if suffix.lower() in OFFICE_EXTS else ".docx")
     picked = office_fonts.pick_font(cfg)

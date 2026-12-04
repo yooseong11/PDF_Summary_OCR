@@ -21,7 +21,7 @@ log = logging.getLogger("pdfbrief.documents")
 
 def upload_dir(cfg: dict) -> Path:
     """업로드 원본·변환 PDF 를 두는 폴더 (data_dir/uploads)."""
-    return config.resolve(cfg.get("storage", {}).get("data_dir", "data")) / "uploads"
+    return config.resolve(config.settings(cfg).storage.data_dir) / "uploads"
 
 
 # ------------------------------------------------------------------ 저장

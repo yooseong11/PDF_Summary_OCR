@@ -107,7 +107,7 @@ def _summarize(doc_id: int, ai, cfg: dict, body: SummaryRequest, on_progress=Non
 # ------------------------------------------------------------------ IF-03
 @router.get("", response_model=ListResponse, summary="IF-03 문서 목록·검색 (문서명·키워드)")
 def list_documents(request: Request, q: str | None = None, page: int = Query(1, ge=1)):
-    size = int(config.get().get("search", {}).get("page_size", 10))
+    size = config.settings().search.page_size
     rows, total = db.list_documents(q, page, size, _ai(request).embed_model())   # 행 = 요약 결과 (문서 × 방식)
     kws = db.keywords_for_results([(d["id"], d["summary_mode"]) for d in rows if d["summary_mode"]])   # 한 번에
     items = [ListItem(document_id=d["id"], file_name=d["file_name"], created_at=d["created_at"],

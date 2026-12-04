@@ -82,7 +82,7 @@ def migrate(sqlite_path: Path, url: str) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    path = Path(argv[0]) if argv else config.resolve(config.get().get("storage", {}).get("data_dir", "data")) / "pdfbrief.db"
+    path = Path(argv[0]) if argv else config.resolve(config.settings().storage.data_dir) / "pdfbrief.db"
     if not path.exists():
         print(f"SQLite 파일이 없습니다: {path}")
         return 1

@@ -29,12 +29,12 @@ def _exe() -> str:
 
 def find_bin(cfg: dict) -> str:
     """쓸 수 있는 rhwp 실행 파일 경로. 없으면 ExtractFailed."""
-    hwp = cfg.get("hwp", {}) or {}
+    hwp = config.settings(cfg).hwp
     cands = []
-    if hwp.get("bin"):
-        cands.append(str(config.resolve(hwp["bin"])))
-    if os.environ.get("RHWP_BIN"):
-        cands.append(os.environ["RHWP_BIN"])
+    if hwp.bin:
+        cands.append(str(config.resolve(hwp.bin)))
+    if config.rhwp_bin_env():
+        cands.append(config.rhwp_bin_env())
     cands.append(str(config.BACKEND_DIR / "bin" / _exe()))
     for c in cands:
         if c and Path(c).is_file() and os.access(c, os.X_OK):
@@ -55,10 +55,10 @@ def available(cfg: dict) -> tuple[bool, str]:
 
 def to_pdf(data: bytes, suffix: str, cfg: dict) -> tuple[bytes, dict]:
     """HWP/HWPX 바이트 → (PDF 바이트, rhwp --json 매니페스트). 실패하면 ExtractFailed."""
-    hwp = cfg.get("hwp", {}) or {}
-    timeout = float(hwp.get("timeout_s", 180))
-    profile = str(hwp.get("profile", "print"))      # 인쇄 등가 (편집용 placeholder 억제)
-    backend = str(hwp.get("backend", "svg"))        # direct 는 native-skia 빌드 필요
+    hwp = config.settings(cfg).hwp
+    timeout = float(hwp.timeout_s)
+    profile = hwp.profile                           # 인쇄 등가 (편집용 placeholder 억제)
+    backend = hwp.backend                           # direct 는 native-skia 빌드 필요
     exe = find_bin(cfg)
     suffix = suffix.lower() if suffix.lower() in (".hwp", ".hwpx") else ".hwp"
     with tempfile.TemporaryDirectory(prefix="hwp2pdf_") as td:
@@ -67,7 +67,7 @@ def to_pdf(data: bytes, suffix: str, cfg: dict) -> tuple[bytes, dict]:
         src.write_bytes(data)
         cmd = [exe, "export-pdf", str(src), "-o", str(out), "--json",
                "--profile", profile, "--backend", backend]
-        for fp in hwp.get("font_paths") or []:
+        for fp in hwp.font_paths:
             cmd += ["--font-path", str(config.resolve(fp))]
         log.info("hwp convert profile=%s backend=%s bytes=%d timeout=%.0fs", profile, backend,
                  len(data), timeout)

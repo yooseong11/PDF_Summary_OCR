@@ -73,7 +73,7 @@ class LocalAI(AIService):
         if lc.get("server_bin"):
             lc["server_bin"] = str(config.resolve(lc["server_bin"]))
         llamacpp.configure(lc)                       # bench.yaml 대신 backend 설정 사용
-        self.timeout = float(ai.get("timeout_s", 600))
+        self.timeout = float(config.settings(cfg).ai.timeout_s)
         self.lock = threading.Lock()
         self.ocr_specs = [self._spec(m) for m in ai.get("ocr") or []]
         llm = ai.get("llm") or {}
@@ -254,4 +254,4 @@ class FakeAI(AIService):
 
 
 def create(cfg: dict) -> AIService:
-    return FakeAI() if (cfg.get("ai") or {}).get("mode") == "fake" else LocalAI(cfg)
+    return FakeAI() if config.settings(cfg).ai.mode == "fake" else LocalAI(cfg)

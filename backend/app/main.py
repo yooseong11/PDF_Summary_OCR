@@ -19,6 +19,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from psycopg_pool import PoolTimeout
+from pydantic import ValidationError
 
 from . import config, db
 from .errors import AppError, DBError, InternalError, InvalidRequest
@@ -32,7 +33,7 @@ log = logging.getLogger("pdfbrief")
 
 def setup_logging(cfg: dict) -> None:
     """요청·오류·AI 호출 시간을 파일 로그로 (NFR-08)."""
-    log_dir = config.resolve(cfg.get("storage", {}).get("log_dir", "logs"))
+    log_dir = config.resolve(config.settings(cfg).storage.log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
     root = logging.getLogger("pdfbrief")
     if root.handlers:
@@ -47,7 +48,7 @@ def setup_logging(cfg: dict) -> None:
     root.setLevel(logging.INFO)
 
 
-TLS_ACTIVE_ENV = "PDFBRIEF_TLS_ACTIVE"         # python -m app 이 TLS 로 띄웠다는 표시 (uvicorn 직접 실행과 구분)
+TLS_ACTIVE_ENV = config.TLS_ACTIVE_ENV         # python -m app 이 TLS 로 띄웠다는 표시 (테스트가 여기서 가져다 씀)
 
 
 def check_tls(cfg: dict) -> None:
@@ -55,7 +56,7 @@ def check_tls(cfg: dict) -> None:
     꺼져 있으면(기본) 아무것도 하지 않는다 — 예전과 똑같이 http."""
     t = config.tls(cfg)
     why = t.problem()
-    if why is None and t.enabled and os.environ.get(TLS_ACTIVE_ENV) != "1" and "--ssl-certfile" not in sys.argv:
+    if why is None and t.enabled and not config.tls_launched() and "--ssl-certfile" not in sys.argv:
         why = ("HTTPS 가 켜져 있지만 TLS 없이 실행되었습니다 — `uv run python -m app` 으로 실행하세요 "
                "(uvicorn 을 직접 쓰면 --ssl-certfile/--ssl-keyfile 필요)")
     if why:
@@ -67,6 +68,12 @@ def create_app(cfg: dict | None = None, ai: ai_service.AIService | None = None) 
     if cfg is not None:
         config.set_active(cfg)
     cfg = config.get()
+    try:
+        config.settings(cfg)                           # 설정 값이 잘못됐으면(숫자 자리에 글자 등) 요청 중이 아니라 시작할 때 알린다
+    except ValidationError as e:
+        log.error("시작 중단: config.yaml 값이 올바르지 않습니다 — %s", "; ".join(
+            f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()))
+        raise
     setup_logging(cfg)
 
     @asynccontextmanager
@@ -84,7 +91,7 @@ def create_app(cfg: dict | None = None, ai: ai_service.AIService | None = None) 
         db.close()
 
     app = FastAPI(title="Dr.Doc (똑똑)", version="0.1.0", lifespan=lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=cfg.get("server", {}).get("cors_origins", ["*"]),
+    app.add_middleware(CORSMiddleware, allow_origins=config.settings(cfg).server.cors_origins,
                        allow_methods=["*"], allow_headers=["*"],
                        expose_headers=["Content-Disposition"])
 
@@ -124,14 +131,15 @@ def create_app(cfg: dict | None = None, ai: ai_service.AIService | None = None) 
     @app.get("/api/config", tags=["system"], summary="화면에서 쓰는 설정값과 모델 준비 상태")
     def client_config(request: Request):
         c = config.get()
+        s = config.settings(c)
         st = request.app.state.ai.status()
         return {
-            "max_upload_mb": c.get("upload", {}).get("max_mb", 20),
-            "allowed_exts": c.get("upload", {}).get("allowed_exts", []),
-            "ai_timeout_s": c.get("ai", {}).get("timeout_s", 600),
-            "page_size": c.get("search", {}).get("page_size", 10),
-            "max_pages": c.get("extract", {}).get("max_pages", 300),
-            "image_ocr_default": bool((c.get("extract", {}).get("image_ocr") or {}).get("enabled", True)),
+            "max_upload_mb": s.upload.max_mb,
+            "allowed_exts": s.upload.allowed_exts or [],
+            "ai_timeout_s": s.ai.timeout_s,
+            "page_size": s.search.page_size,
+            "max_pages": s.extract.max_pages,
+            "image_ocr_default": s.extract.image_ocr.enabled,
             "hwp": dict(zip(("available", "detail"), hwp_service.available(c))),   # HWP 변환기(rhwp) 준비 여부
             "office": dict(zip(("available", "detail"), office_service.available(c))),   # Office 변환기(soffice) 준비 여부
             "ai": st,

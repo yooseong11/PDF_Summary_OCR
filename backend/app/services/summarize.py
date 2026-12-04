@@ -15,6 +15,7 @@ import logging
 import re
 import time
 
+from .. import config
 from ..errors import AIFailed
 from .ai import AIService
 from .textutil import squash
@@ -290,9 +291,9 @@ def _clean_section(d: dict) -> dict:
 def summarize_sections(sections: list[dict], llm: str, ai: AIService, cfg: dict, on_progress=None) -> list[dict]:
     """구간마다 요약 → [{title, page_from, page_to, summary, key_points[str]}].
     한 구간이 chunk_chars 보다 길면 먼저 조각 메모를 만든 뒤 그 메모로 구간 요약."""
-    sc = cfg.get("summary", {})
-    chunk_chars = int(sc.get("chunk_chars", 6000))
-    n_points = (sc.get("sections") or {}).get("key_points", "2~4")
+    sc = config.settings(cfg).summary
+    chunk_chars = sc.chunk_chars
+    n_points = sc.sections.key_points
     out = []
     for i, sec in enumerate(sections, 1):
         if on_progress:
@@ -327,18 +328,18 @@ def summarize(pages: list[dict], llm: str, ai: AIService, cfg: dict,
                 on_progress(ev)
             except Exception:                                     # 화면 알림 실패가 요약을 멈추지 않게
                 log.debug("progress callback failed", exc_info=True)
-    sc = cfg.get("summary", {})
+    sc = config.settings(cfg).summary
     t0 = time.perf_counter()
-    max_chars = int(sc.get("max_chars", 60000))
+    max_chars = sc.max_chars
     limited_pages = _limit_pages(pages, max_chars)
     full = "\n\n".join(f"[p.{p['page_no']}]\n{p['text']}" for p in limited_pages if p["text"].strip())
     full = full[:max_chars]
-    chunk_chars = int(sc.get("chunk_chars", 6000))
+    chunk_chars = sc.chunk_chars
 
     sections: list[dict] = []
     if mode == "sections":
-        ss = sc.get("sections") or {}
-        parts = split_sections(limited_pages, int(ss.get("min_chars", 1500)), int(ss.get("max_sections", 8)))
+        ss = sc.sections
+        parts = split_sections(limited_pages, ss.min_chars, ss.max_sections)
         sections = summarize_sections(parts, llm, ai, cfg, progress) if parts else []
         log.info("구간 요약: %d개 %s", len(sections), [_where(s["page_from"], s["page_to"]) for s in sections])
 
@@ -358,7 +359,7 @@ def summarize(pages: list[dict], llm: str, ai: AIService, cfg: dict,
         source = full
 
     def final_req(text: str) -> str:
-        return FINAL_PROMPT.format(n_points=sc.get("key_points", "3~7"), n_kw=sc.get("keywords", "5~10"), text=text)
+        return FINAL_PROMPT.format(n_points=sc.key_points, n_kw=sc.keywords, text=text)
 
     # 다시 시도하면 조각 없는 final 알림으로 화면의 생성 중 글을 비운다
     delta = (lambda piece: progress({"step": "final", "page": 0, "pages": 0, "delta": piece})) if on_progress else None

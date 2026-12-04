@@ -28,6 +28,7 @@ import pymupdf
 
 from model_bench.routing import blocks_from_lines, is_title_line
 
+from .. import config
 from . import geometry
 
 log = logging.getLogger("pdfbrief.pdf_layout")
@@ -47,17 +48,17 @@ class PagePlan:
 
 def settings(cfg: dict, image_ocr: bool | None = None) -> dict:
     """image_ocr: 업로드 요청에서 정한 값이 있으면 설정 기본값보다 우선."""
-    ex = cfg.get("extract", {})
-    io = ex.get("image_ocr", {}) or {}
+    ex = config.settings(cfg).extract
+    io = ex.image_ocr
     return {
-        "min_chars": int(ex.get("min_text_chars", 20)),
-        "image_ocr": bool(io.get("enabled", True)),             # 기본 켬 (v0.16) — 업로드 폼 image_ocr=false 로 문서별로 끌 수 있음
-        "min_area": float(io.get("min_area_ratio", 0.02)),      # 쪽 넓이 대비 (2%)
-        "min_side": float(io.get("min_side_pt", 40)),            # 짧은 변 최소 (pt)
-        "repeat_pages": int(io.get("repeat_pages", 3)),          # 이만큼 이상 쪽에 같은 이미지 → 머리말·로고로 보고 제외
-        "covered_chars": int(io.get("covered_chars", 20)),       # 이미지 영역 안에 이미 이만큼 글자가 있으면 제외
-        "max_regions": int(io.get("max_regions_per_page", 8)),
-        "broken_ratio": float(ex.get("broken_text_ratio", 0.1)),
+        "min_chars": ex.min_text_chars,
+        "image_ocr": io.enabled,                                # 기본 켬 (v0.16) — 업로드 폼 image_ocr=false 로 문서별로 끌 수 있음
+        "min_area": io.min_area_ratio,                          # 쪽 넓이 대비 (2%)
+        "min_side": float(io.min_side_pt),                      # 짧은 변 최소 (pt)
+        "repeat_pages": io.repeat_pages,                        # 이만큼 이상 쪽에 같은 이미지 → 머리말·로고로 보고 제외
+        "covered_chars": io.covered_chars,                      # 이미지 영역 안에 이미 이만큼 글자가 있으면 제외
+        "max_regions": io.max_regions_per_page,
+        "broken_ratio": ex.broken_text_ratio,
     } | ({"image_ocr": bool(image_ocr)} if image_ocr is not None else {})
 
 
