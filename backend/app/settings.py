@@ -97,6 +97,12 @@ class SearchSettings(_Section):
     top_k: int = 10
 
 
+class AskSettings(_Section):
+    full_text_chars: int = 6000                 # 이 글자 수 이하 문서는 검색 없이 전문을 근거로 쓴다 (Gemma ctx 8192 기준)
+    top_k: int = 5                              # 긴 문서에서 근거로 쓸 청크 수
+    history_turns: int = 2                      # 프롬프트에 넣는 최근 대화 수
+
+
 class HwpSettings(_Section):
     bin: str | None = ""
     timeout_s: int | float = 180
@@ -130,6 +136,7 @@ class Settings(_Section):
     extract: ExtractSettings = Field(default_factory=ExtractSettings)
     summary: SummarySettings = Field(default_factory=SummarySettings)
     search: SearchSettings = Field(default_factory=SearchSettings)
+    ask: AskSettings = Field(default_factory=AskSettings)
     hwp: HwpSettings = Field(default_factory=HwpSettings)
     office: OfficeSettings = Field(default_factory=OfficeSettings)
     ai: AiSettings = Field(default_factory=AiSettings)

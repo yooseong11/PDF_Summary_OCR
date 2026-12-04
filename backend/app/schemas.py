@@ -169,6 +169,30 @@ class SimilarResponse(BaseModel):                # IF-06
     failed_documents: int = 0                    # 그중 색인 실패로 빠진 문서 수
 
 
+class AskTurn(BaseModel):                        # 이전 대화 한 턴 (화면이 들고 있다가 같이 보냄 — 서버는 저장하지 않음)
+    q: str = Field(max_length=500)
+    a: str = Field(max_length=6000)
+
+
+class AskRequest(BaseModel):                     # 문서 질문하기
+    question: str = Field(min_length=1, max_length=500)
+    history: list[AskTurn] = Field(default_factory=list, max_length=10)
+
+
+class AskCitation(BaseModel):
+    page_no: int
+    block_index: int | None = None               # 그 쪽 blocks 배열 안의 순서 (원문 블록으로 이동). 없으면 쪽까지만
+    excerpt: str
+
+
+class AskResponse(BaseModel):
+    answer: str
+    citations: list[AskCitation]
+    mode: Literal["full", "retrieved", "partial"]   # 전문 / 검색한 조각 / 색인 없이 앞부분만
+    note: str | None = None
+    model: str = ""
+
+
 class ReindexFailure(BaseModel):
     document_id: int
     error: str

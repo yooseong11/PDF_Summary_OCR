@@ -17,8 +17,9 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from .. import config, db
 from ..deps import get_ai, get_cfg, get_settings
 from ..errors import AppError, InternalError, NotFound, SummaryNotReady
-from ..schemas import (DeleteResponse, DocumentDetail, ListItem, ListResponse, SummaryMode, SummaryRequest,
+from ..schemas import (AskRequest, AskResponse, DeleteResponse, DocumentDetail, ListItem, ListResponse, SummaryMode, SummaryRequest,
                        SummaryResponse, UploadResponse)
+from ..services import ask as ask_service
 from ..services import documents as docs
 from ..services import execution, export, extract
 from ..services import jobs as jobstore
@@ -140,6 +141,26 @@ def _summarize(doc_id: int, ai, cfg: dict, body: SummaryRequest, on_progress=Non
         return SummaryResponse(**jobstore.wait_summary(job["job_id"], None))
     finally:
         jobstore.unsubscribe_progress(job["job_id"], on_progress)
+
+
+# ------------------------------------------------------------------ 문서 질문하기
+@router.post("/{doc_id}/ask", response_model=AskResponse, summary="문서 질문하기 — 열린 문서 하나를 근거로 답변 (대화는 저장하지 않음)")
+async def ask_document(request: Request, doc_id: int, body: AskRequest,
+                       stream: bool = Query(False, description="1 이면 생성 중인 답변 조각을 NDJSON 줄({step:'answer', delta})로 보내고 마지막 줄에 결과"),
+                       ai=Depends(get_ai), cfg: dict = Depends(get_cfg)):
+    await asyncio.to_thread(_doc_or_404, doc_id)
+
+    def work(progress=None) -> AskResponse:
+        def on_progress(ev):
+            if progress:
+                progress({"stage": "answering", "step": "answer", "page": 0, "pages": 0, "delta": ev["delta"]})
+        history = [t.model_dump() for t in body.history]
+        return AskResponse(**jobstore.run_exclusive(
+            lambda: ask_service.run(doc_id, body.question, history, ai, cfg, on_progress)))
+
+    if stream:
+        return StreamingResponse(_stream_events(f"ask {doc_id}", work, cfg), media_type="application/x-ndjson")
+    return await _request_work(request, work, cfg)
 
 
 # ------------------------------------------------------------------ IF-03

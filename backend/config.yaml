@@ -134,3 +134,8 @@ search:
   page_size: 10              # 목록 한 페이지 건수 (SCR-05)
   chunk_chars: 800           # 임베딩 청크 크기
   top_k: 10
+
+ask:                         # 문서 질문하기 (한 문서 대상)
+  full_text_chars: 6000      # 이 글자 수 이하 문서는 검색 없이 전문을 근거로 사용
+  top_k: 5                   # 긴 문서에서 근거로 쓸 청크 수
+  history_turns: 2           # 프롬프트에 넣는 최근 대화 수

@@ -305,6 +305,15 @@ def save_chunks(doc_id: int, chunks: list[dict], model: str):
                  for i, ch in enumerate(chunks)])
 
 
+def chunks_for(doc_id: int, model: str) -> list[dict]:
+    """한 문서의 청크 전부 (기본키로 조회). 문서 하나의 청크는 적어 HNSW 필터 대신 호출 쪽에서 직접 순위를 매긴다."""
+    with _conn() as c:
+        rows = c.execute("SELECT idx, page_no, text, embedding FROM chunks WHERE document_id = %s AND model = %s ORDER BY idx",
+                         (doc_id, model)).fetchall()
+    return [{**r, "embedding": np.asarray(r["embedding"].to_numpy() if hasattr(r["embedding"], "to_numpy") else r["embedding"],
+                                          dtype=np.float32)} for r in rows]
+
+
 def indexed_count(model: str) -> int:
     with _conn() as c:
         return c.execute("SELECT COUNT(DISTINCT document_id) AS n FROM chunks WHERE model = %s",

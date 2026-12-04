@@ -85,6 +85,9 @@ def _child(conn, operation, cfg, ai, args, parent_pid):
             result = embed_all(args[0], model)
         elif operation == "embed":
             result = model.embed(*args)
+        elif operation == "ask":
+            from .ask import generate_answer
+            result = generate_answer(model, *args, on_text=lambda t: progress({"delta": t}))
         else:
             raise ValueError(operation)
         send_state()
@@ -138,6 +141,9 @@ def compute(operation, cfg, ai, args, on_progress):
         if operation == "index":
             from .search import embed_all
             return embed_all(args[0], ai)
+        if operation == "ask":
+            from .ask import generate_answer
+            return generate_answer(ai, *args, on_text=(lambda t: on_progress({"delta": t})) if on_progress else None)
         return ai.embed(*args)
     control.check()
     ctx = multiprocessing.get_context("spawn")
