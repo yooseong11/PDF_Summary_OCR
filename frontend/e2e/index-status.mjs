@@ -42,7 +42,7 @@ try {
     return json({})
   })
   await page.goto(process.env.APP_URL ?? 'http://localhost:3000')
-  await page.locator('.tabs').getByRole('button', { name: '문서 목록' }).click()
+  await page.locator('.tabs').getByRole('link', { name: '문서 목록' }).click()
 
   // 1) 목록: 실패·색인 없음 표시 (정상 문서는 표시 없음), 실패 이유는 마우스를 올리면
   const failedTag = page.locator('.index-tag.failed')
@@ -58,7 +58,7 @@ try {
   await page.getByText("'인구주택총조사 보도자료.hwpx' 을(를) 다시 색인했습니다").waitFor()
   assert.deepEqual(reindexCalls, ['8'])
   assert.equal(await page.locator('.index-tag.failed').count(), 0)
-  assert.equal(await page.locator('.tabs').getByRole('button', { name: '문서 목록' }).getAttribute('class'), 'active',
+  assert.equal(await page.locator('.tabs').getByRole('link', { name: '문서 목록' }).getAttribute('class'), 'active',
     '다시 색인 버튼을 눌러도 행(결과 열기)이 눌리면 안 됨')
 
   // 3) 유사 검색: 요약된 37건 중 30건만 대상이라는 안내

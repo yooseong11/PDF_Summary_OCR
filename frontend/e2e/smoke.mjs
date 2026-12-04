@@ -236,7 +236,7 @@ try {
   check('넓은 표 + 스플리터 최대: 페이지 가로 스크롤 없음', docW === 1400, `${docW}px`)
 
   // SCR-05 문서 목록
-  await page.locator('.tabs').getByRole('button', { name: '문서 목록' }).click()
+  await page.locator('.tabs').getByRole('link', { name: '문서 목록' }).click()
   await page.locator('.doc-table tbody tr').first().waitFor()
   await shot(page, '08-list')
   check('SCR-05 목록 최신순', (await page.locator('.doc-table tbody tr').first().innerText()).includes('ko_report.pdf'))
@@ -276,14 +276,14 @@ try {
   check('모델 목록 패널 닫기', (await panel.count()) === 0 && await page.getByRole('button', { name: '모델 목록 열기' }).isVisible())
 
   // 제목 클릭 → 홈 (문서 목록에서도, 결과 화면에서도 첫 화면으로)
-  await page.locator('.tabs').getByRole('button', { name: '문서 목록' }).click()
+  await page.locator('.tabs').getByRole('link', { name: '문서 목록' }).click()
   await page.locator('.doc-table').waitFor()
   await page.getByRole('button', { name: 'Dr.Doc 똑똑' }).click()
   check('제목 클릭 → 홈(요약하기 첫 화면)', await page.getByText('클릭 & 드래그 드랍 하여 시작하기').isVisible()
     && (await page.locator('.tabs button.active').innerText()) === '요약하기')
 
   // 새 문서 요약 → 초기화 (저장된 결과를 다시 열어 확인)
-  await page.locator('.tabs').getByRole('button', { name: '문서 목록' }).click()
+  await page.locator('.tabs').getByRole('link', { name: '문서 목록' }).click()
   await page.locator('.doc-table tbody tr').first().click()
   await page.getByText('개요', { exact: true }).waitFor()
   await page.getByRole('button', { name: '새 문서 요약' }).click()
@@ -352,7 +352,7 @@ try {
   const other = await fetch(`${BASE}/api/documents`, { method: 'POST', body: fd }).then((r) => r.json())
   await fetch(`${BASE}/api/documents/${other.document_id}/summary`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'default' }) })
-  await page.locator('.tabs').getByRole('button', { name: '문서 목록' }).click()
+  await page.locator('.tabs').getByRole('link', { name: '문서 목록' }).click()
   const searchArch = async () => {
     await page.getByPlaceholder(/문서명 또는 키워드/).fill('arch_10p')
     await page.getByRole('button', { name: '검색' }).click()
@@ -388,9 +388,9 @@ try {
   check('구간별 결과 삭제: 이 업로드에 기본이 남는다는 확인 + 파일 유지 + 두 업로드의 기본만 남음',
     dialogMsg.includes("이 업로드에 '기본' 결과가 남으므로") && dialogMsg.includes(' 업로드)') && del1.document_deleted === false
       && after1.length === 2 && after1.every((x) => x.tag === '기본' && !x.same), dialogMsg.split('\n')[0])
-  await page.locator('.tabs').getByRole('button', { name: '요약하기' }).click()
+  await page.locator('.tabs').getByRole('link', { name: '요약하기' }).click()
   check('보고 있던 결과를 지우면 요약하기 첫 화면으로', await page.getByText('선택된 파일 없음').isVisible())
-  await page.locator('.tabs').getByRole('button', { name: '문서 목록' }).click()
+  await page.locator('.tabs').getByRole('link', { name: '문서 목록' }).click()
   await searchArch()
   const del2 = await deleteRow(1)                                     // 방금 문서의 마지막 결과(기본) — 다른 업로드(0번)는 그대로
   const gone = (await fetch(`${BASE}/api/documents/${del2.document_id}/file`)).status   // 브라우저 밖에서 확인 (콘솔 404 안 남김)
@@ -428,7 +428,7 @@ try {
     await page.locator('.thumb').first().waitFor({ timeout: 15000 })
     check('HWP 업로드 후 변환 PDF 로 미리보기', (await page.locator('.thumb').count()) > 0)
     await shot(page, '11-hwp-result')
-    await page.locator('.tabs').getByRole('button', { name: '문서 목록' }).click()
+    await page.locator('.tabs').getByRole('link', { name: '문서 목록' }).click()
     await page.locator('.doc-table tbody tr').first().click()
     await page.locator('.thumb').first().waitFor({ timeout: 15000 })
     check('목록에서 연 HWP 문서도 변환 PDF 미리보기', (await page.locator('.thumb').count()) > 0)

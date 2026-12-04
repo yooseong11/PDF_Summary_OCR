@@ -25,7 +25,7 @@ try {
     return route.fulfill({ json })
   })
   await page.goto(process.env.APP_URL ?? 'http://127.0.0.1:3000')
-  await page.getByRole('button', { name: '문서 목록', exact: true }).click()
+  await page.getByRole('link', { name: '문서 목록', exact: true }).click()
   await page.getByText(doc.file_name, { exact: true }).click()
   const block = page.getByRole('button', { name: '1쪽 50번 블록 원문 보기' })
   await block.waitFor()
