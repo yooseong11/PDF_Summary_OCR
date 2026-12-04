@@ -325,6 +325,12 @@ documents 1─1..N pages · 1─0..2 summaries(방식마다 1건, 같은 방식�
   손으로 스키마를 바꿨다면 `schema_version` 에서 해당 행을 지우거나 새 마이그레이션으로 맞춘다.
 - 검증: 운영 DB 를 읽기 전용 덤프로 복제해 버전 테이블을 지운 뒤 적용 — 기준선 1회 적용, 2회째 무동작, 행 수(documents 30·pages 242·summaries 31·keywords 208·chunks 294)·데이터 지문 동일, 스키마는 버전 테이블 외 변화 없음.
 
+### D25. 문서 질문하기 — 한 문서 대상, 대화 미저장 (2026-12-04 사용자 결정, ADR 0006)
+- `POST /api/documents/{id}/ask` `{question, history(최근 2턴)}` → `{answer, citations[{page_no, excerpt}], mode: full|retrieved|partial, note}`. `?stream=1` 이면 NDJSON(`{step:'answer', page:0, pages:0, delta}` … 마지막 `{done, result}`).
+- 짧은 문서(`ask.full_text_chars` 이하)는 전문, 긴 문서는 `chunks` 를 `(document_id, model)` 로 읽어 numpy 코사인 상위 `ask.top_k`. 색인 없음 → 즉시 색인, 실패 → 앞부분만(`partial`).
+- 계산은 `execution` 의 `ask` 연산(자식 프로세스), 요청은 `jobs.run_exclusive` 로 작업 큐 FIFO 에 들어간다 — 요약이 돌고 있으면 그 뒤에서 기다린다.
+- DB 스키마 변경 없음. 대화는 화면 상태이며 서버가 저장하지 않는다.
+
 ## 측정 결과 — llama.cpp (M1 Pro 16GB, llama.cpp build 12774, 합성 샘플)
 
 | 태스크 | 모델 | 정확도 | 속도 | 필요 GPU 메모리 / RAM |
