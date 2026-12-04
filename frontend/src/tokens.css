@@ -110,6 +110,20 @@
   --z-modal: 20;
   --z-popover: 50;
 
+  /* ── 키워드 분류 색 (lib/keywords.ts) ── */
+  --kw-1-bg: #dbe7fb;
+  --kw-1-fg: #2f5fb3;
+  --kw-2-bg: #fde2d6;
+  --kw-2-fg: #c0582b;
+  --kw-3-bg: #d5f1e4;
+  --kw-3-fg: #1f8a5b;
+  --kw-4-bg: #ece0fa;
+  --kw-4-fg: #7646b5;
+  --kw-5-bg: #fbf0c9;
+  --kw-5-fg: #9a7410;
+  --kw-6-bg: #f9d9e5;
+  --kw-6-fg: #b23c6a;
+
   /* ── 레이아웃 ── */
   --header-h: 84px;
   --footer-h: 54px;
@@ -164,6 +178,18 @@
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, .6);
     --shadow-modal: 0 12px 40px rgba(0, 0, 0, .7);
     --shadow-panel: -6px 0 20px rgba(0, 0, 0, .5);
+    --kw-1-bg: #1c2d4f;
+    --kw-1-fg: #8db4f5;
+    --kw-2-bg: #3d2418;
+    --kw-2-fg: #f0a07a;
+    --kw-3-bg: #143325;
+    --kw-3-fg: #6fd6a3;
+    --kw-4-bg: #2c1f45;
+    --kw-4-fg: #c3a2f0;
+    --kw-5-bg: #3a2f10;
+    --kw-5-fg: #f0cf6a;
+    --kw-6-bg: #41202f;
+    --kw-6-fg: #f08fb2;
   }
 }
 :root[data-theme="dark"] {
@@ -211,5 +237,17 @@
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, .6);
   --shadow-modal: 0 12px 40px rgba(0, 0, 0, .7);
   --shadow-panel: -6px 0 20px rgba(0, 0, 0, .5);
+  --kw-1-bg: #1c2d4f;
+  --kw-1-fg: #8db4f5;
+  --kw-2-bg: #3d2418;
+  --kw-2-fg: #f0a07a;
+  --kw-3-bg: #143325;
+  --kw-3-fg: #6fd6a3;
+  --kw-4-bg: #2c1f45;
+  --kw-4-fg: #c3a2f0;
+  --kw-5-bg: #3a2f10;
+  --kw-5-fg: #f0cf6a;
+  --kw-6-bg: #41202f;
+  --kw-6-fg: #f08fb2;
 }
 :root[data-theme="light"] { color-scheme: light; }

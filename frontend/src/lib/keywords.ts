@@ -1,15 +1,9 @@
 // 키워드 분류 색 + 하이라이트 구간 계산 (SCR-03 · SCR-04 · SCR-05 에서 같은 색을 쓴다)
 import type { Keyword } from '../api/types'
 
-// 분류 색: 배경(하이라이트) / 글자(칩 테두리·범례). 분류가 더 많으면 반복.
-export const PALETTE = [
-  { bg: '#dbe7fb', fg: '#2f5fb3' },   // 파랑
-  { bg: '#fde2d6', fg: '#c0582b' },   // 주황
-  { bg: '#d5f1e4', fg: '#1f8a5b' },   // 초록
-  { bg: '#ece0fa', fg: '#7646b5' },   // 보라
-  { bg: '#fbf0c9', fg: '#9a7410' },   // 노랑
-  { bg: '#f9d9e5', fg: '#b23c6a' },   // 분홍
-]
+// 분류 색: 배경(하이라이트) / 글자(칩 테두리·범례). 실제 값은 tokens.css 의 --kw-N-bg/fg (다크 테마별로 다름).
+// 분류가 더 많으면 반복.
+export const PALETTE = [1, 2, 3, 4, 5, 6].map((n) => ({ bg: `var(--kw-${n}-bg)`, fg: `var(--kw-${n}-fg)` }))   // 파랑·주황·초록·보라·노랑·분홍
 
 /** 분류명 → 색 (처음 나온 순서대로 배정) */
 export function categoryColors(keywords: Keyword[]): Map<string, (typeof PALETTE)[number]> {

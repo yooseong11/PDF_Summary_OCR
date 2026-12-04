@@ -23,9 +23,6 @@ function LayoutContent() {
   return (
     <div className="app">
       <Header tab={tab} onHome={goHome} fakeMode={cfg?.ai.mode === 'fake'}
-        jobPill={pillJobs.length > 0
-          ? <JobPill jobs={pillJobs} totalActive={Math.max(shownTotal, pillJobs.length)} connected={jobsConnected} onOpen={openJob} />
-          : undefined}
         homeTitle={busy ? '처음 화면으로 (진행 중인 작업은 계속됩니다)' : '처음 화면으로'}
         center={tab === 'upload' && showWorkspace ? (
           <CompactBar
@@ -40,6 +37,9 @@ function LayoutContent() {
         ) : undefined} />
       {cfgError && (
         <div className="banner err">{cfgError} <button className="btn sm" onClick={loadConfig}>다시 연결</button></div>
+      )}
+      {pillJobs.length > 0 && (
+        <JobPill jobs={pillJobs} totalActive={Math.max(shownTotal, pillJobs.length)} connected={jobsConnected} onOpen={openJob} />
       )}
       {toast && <div className="toast">{toast}</div>}
       <ModelPanel cfg={cfg} onRefresh={loadConfig} />

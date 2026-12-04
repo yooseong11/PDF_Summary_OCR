@@ -6,7 +6,7 @@ export type Tab = 'upload' | 'list'
 
 interface Props { tab: Tab; onHome: () => void; homeTitle: string; fakeMode: boolean; center?: ReactNode; jobPill?: ReactNode }
 
-export function Header({ tab, onHome, homeTitle, fakeMode, center, jobPill }: Props) {
+export function Header({ tab, onHome, homeTitle, fakeMode, center }: Props) {
   return (
     <header className="header">
       <h1>
@@ -17,7 +17,6 @@ export function Header({ tab, onHome, homeTitle, fakeMode, center, jobPill }: Pr
       </h1>
       {center && <div className="header-center">{center}</div>}
       <nav className="tabs" aria-label="주 메뉴">
-        {jobPill}
         <Link to="/" className={tab === 'upload' ? 'active' : ''} aria-current={tab === 'upload' ? 'page' : undefined}>요약하기</Link>
         <Link to="/documents" className={tab === 'list' ? 'active' : ''} aria-current={tab === 'list' ? 'page' : undefined}>문서 목록</Link>
       </nav>
