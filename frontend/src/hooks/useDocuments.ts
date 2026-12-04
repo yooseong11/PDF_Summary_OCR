@@ -21,7 +21,6 @@ export function useDocuments({ active, liveJobs, onDeleted }: { active: boolean;
   const [listNote, setListNote] = useState<string | null>(null)
   const [deletingKey, setDeletingKey] = useState<string | null>(null)       // 목록에서 삭제 중인 행 key
 
-  const [reindexingId, setReindexingId] = useState<number | null>(null)     // 목록에서 다시 색인 중인 문서 (v0.26)
 
   // SCR-05 문서 목록 검색: 목록 탭에 처음 들어가면 최신순 10건
   const requestId = useRef(0)
@@ -77,22 +76,6 @@ export function useDocuments({ active, liveJobs, onDeleted }: { active: boolean;
     }
   }
 
-  /** 목록에서 다시 색인 (v0.26): 실패하면 이유를 안내 */
-  const reindexListRow = async (r: ListRow) => {
-    setReindexingId(r.document_id); setListError(null)
-    try {
-      const res = await api.reindex(r.document_id)
-      await searchList('keyword', listQ, listPage)
-      setListNote(res.failed.length ? `'${r.file_name}' 다시 색인 실패: ${res.failed[0].error}`
-        : `'${r.file_name}' 을(를) 다시 색인했습니다. 이제 유사 문서 검색에 나옵니다.`)
-    } catch (e) {
-      setListError(toApiError(e).message)
-    } finally {
-      setReindexingId(null)
-    }
-  }
-
-
   const jobsSig = useRef(new Map<string, string>())
   const snapInit = useRef(false)
   const listStale = useRef(false)
@@ -123,5 +106,5 @@ export function useDocuments({ active, liveJobs, onDeleted }: { active: boolean;
     void searchList(listMode, listQ, listPage)
   }, [tab, listLoading, listMode, listQ, listPage, searchList])
 
-  return { listQ, setListQ, listMode, setListMode, listRows, listPage, listTotal, listLoading, listError, listNote, deletingKey, reindexingId, listPages, searchList, removeListRow, reindexListRow }
+  return { listQ, setListQ, listMode, setListMode, listRows, listPage, listTotal, listLoading, listError, listNote, deletingKey, listPages, searchList, removeListRow }
 }

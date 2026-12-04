@@ -51,6 +51,8 @@ export interface DocumentDetail {            // IF-04
   keywords: Keyword[]
   llm: string | null
   llm_model: string | null
+  index_status?: IndexStatus | null   // 유사 검색 색인 상태 (문서 단위). null = 요약 전
+  index_error?: string | null
 }
 
 export interface ListItem {                  // 행 = 요약 결과 (문서 × 요약 방식). 요약 전 문서는 mode=null 한 행

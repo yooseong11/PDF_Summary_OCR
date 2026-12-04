@@ -5,6 +5,7 @@ import type { DocumentDetail } from '../api/types'
 import { docInfoLine } from '../lib/format'
 import { MODE_LABEL } from '../messages'
 import { Highlighted } from './Highlighted'
+import { IndexStatusRow } from './IndexStatusRow'
 import { SectionPager } from './SectionPager'
 
 export function SummaryView({ doc, onNew }: { doc: DocumentDetail; onNew: () => void }) {
@@ -24,6 +25,7 @@ export function SummaryView({ doc, onNew }: { doc: DocumentDetail; onNew: () => 
   return (
     <div className="summary">
       <div className="doc-info">{docInfoLine(doc)}</div>
+      <IndexStatusRow key={doc.document_id} documentId={doc.document_id} status={doc.index_status} error={doc.index_error} />
       {(doc.modes?.length ?? 0) > 1 && (
         <div className="muted small saved-modes">
           저장된 결과: {doc.modes!.map((m) => (m === s.mode ? `${MODE_LABEL[m]}(보는 중)` : MODE_LABEL[m])).join(' · ')}

@@ -94,6 +94,9 @@ class DocumentDetail(DocumentInfo):              # IF-04
     keywords: list[Keyword]
     llm: str | None
     llm_model: str | None
+    # 유사 검색 색인 상태 (문서 단위) — 문서 화면에서 다시 색인할 수 있게
+    index_status: Literal["ok", "failed", "pending", "missing"] | None = None
+    index_error: str | None = None
 
 
 class ListItem(BaseModel):                       # 행 = 요약 결과 (문서 × 요약 방식), 요약 전 문서는 mode=None 한 행

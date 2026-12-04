@@ -159,10 +159,12 @@ def list_documents(q: str | None = None, page: int = Query(1, ge=1), ai=Depends(
 
 # ------------------------------------------------------------------ IF-04
 @router.get("/{doc_id}", response_model=DocumentDetail, summary="IF-04 문서 상세 (원문·요약·키워드)")
-def detail(doc_id: int, mode: SummaryMode | None = Query(None, description="볼 요약 방식. 생략하거나 그 방식 결과가 없으면 가장 최근 결과")):
+def detail(doc_id: int, mode: SummaryMode | None = Query(None, description="볼 요약 방식. 생략하거나 그 방식 결과가 없으면 가장 최근 결과"),
+           ai=Depends(get_ai)):
     d = _doc_or_404(doc_id)
     pages = db.get_pages(doc_id)
     s = (db.get_summary(doc_id, mode) if mode else None) or db.get_summary(doc_id)
+    idx = db.index_state(doc_id, ai.embed_model())
     return DocumentDetail(
         document_id=d["id"], file_name=d["file_name"], file_size=d["file_size"], file_type=d["file_type"],
         page_count=d["page_count"], ocr_used=bool(d["ocr_used"]), ocr_model=d["ocr_model"], created_at=d["created_at"],
@@ -170,7 +172,8 @@ def detail(doc_id: int, mode: SummaryMode | None = Query(None, description="볼 
         summary={k: s[k] for k in ("overview", "key_points", "conclusion", "mode", "sections")} if s else None,
         modes=db.summary_modes(doc_id),
         keywords=db.get_keywords(doc_id, s["mode"]) if s else [], llm=s["llm"] if s else None,
-        llm_model=s["llm_model"] if s else None)
+        llm_model=s["llm_model"] if s else None,
+        index_status=idx["status"], index_error=idx["error"])
 
 
 @router.get("/{doc_id}/file", summary="미리보기용 파일 (PDF·이미지는 원본, HWP·Office 는 변환 PDF)")

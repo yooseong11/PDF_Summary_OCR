@@ -274,6 +274,14 @@ def _index_state_sql() -> str:
             " WHEN EXISTS (SELECT 1 FROM summaries y WHERE y.document_id = d.id) THEN 'missing' END")
 
 
+def index_state(doc_id: int, model: str) -> dict:
+    """문서 하나의 색인 상태 (문서 상세 화면용): {'status': ..., 'error': ...}."""
+    with _conn() as c:
+        r = c.execute(f"SELECT {_index_state_sql()} AS st, d.index_error AS err FROM documents d WHERE d.id = %s",
+                      (model, doc_id)).fetchone()
+    return {"status": r["st"] if r else None, "error": r["err"] if r and r["st"] == "failed" else None}
+
+
 def index_counts(model: str) -> dict:
     """요약된 문서 수, 그중 현재 모델로 색인된 수·실패 수 (유사 검색 안내용)."""
     with _conn() as c:
