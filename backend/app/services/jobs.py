@@ -1,8 +1,9 @@
-"""요약 작업 큐 (메모리 FIFO + 단일 워커 + 파이프라인 전역 직렬화).
+"""작업 큐: 워커 스레드 하나가 FIFO 큐 하나에서 추출·요약을 차례로 실행한다.
 
 정책: 파일 하나 통째(변환·인식·OCR·임베딩·요약)가 하나의 작업이며, 한 번에 한 파일만 돈다.
-추출(요청·스트리밍 스레드)과 요약(워커 스레드·동기 IF-02 직접 호출)은 서로 겹치지 않고,
-대기 작업은 큐 진입 순 FIFO 로 차례를 받는다 (요약 queued_at·추출 created_at).
+'겹치지 않음'과 'FIFO'는 판정 코드가 아니라 구조(워커 1개, 큐 1개)로 보장된다.
+업로드 추출(IF-01)과 동기 요약(IF-02 직접 호출)은 submit() 으로 큐에 넣고 결과를 기다린다 —
+응답 형식은 예전과 같다. 요약 작업(POST /api/jobs)은 기다리지 않는다.
 단일 uvicorn 프로세스(기본 실행 방식) 기준이며, 재시작 내성은 목표가 아니다.
 끝난 작업(done·failed)은 최근 KEEP_FINISHED 건만 메모리에 둔다.
 """
@@ -14,6 +15,9 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from concurrent.futures import Future
+from dataclasses import dataclass
+from typing import Any
 
 from .. import config
 from ..errors import AppError, InternalError
@@ -22,33 +26,31 @@ from . import pipeline
 log = logging.getLogger("pdfbrief.jobs")
 
 ACTIVE = ("uploading", "extracting", "waiting", "queued", "running")   # 파이프라인을 쓰는 중이거나 차례를 기다리는 상태
-EXTRACT_ACTIVE = ("uploading", "extracting")
 FINISHED = ("done", "failed")
 KEEP_FINISHED = 200                     # 메모리에 남기는 끝난 작업 수 (넘으면 오래된 것부터 지움)
 DRAFT_MAX = 20000                       # 생성 중 최종 요약 글을 쌓는 최대 글자 (WS 스냅샷 크기 제한)
 
+
+@dataclass
+class _Task:
+    fn: Callable[[], Any]
+    future: Future
+    job_id: str | None = None           # 작업 레코드가 있는 일이면 그 ID (동기 IF-02 는 레코드 없음)
+
+
 _job_lock = threading.Lock()
 _jobs: dict[str, dict] = {}
-_pending: queue.Queue = queue.Queue()
+_pending: queue.Queue = queue.Queue()   # _Task, 들어온 순서대로 처리
 _worker: threading.Thread | None = None
-_external_active = 0  # 작업 레코드 없이 파이프라인을 점유중인 동기 호출 수 (IF-02 직접 호출용)
-
-
-def _order_key(job: dict) -> float:
-    """FIFO 순서 키: 요약(queued)은 워커 큐 진입 시각, 추출 대기는 업로드 도착 시각.
-    adopt 로 다시 큐에 들어간 작업은 created_at 이 아니라 지금 들어온 순서로 따진다 —
-    created_at 으로 따지면 워커가 꺼낸 head 와 큐 순서가 어긋나 영원히 교착된다."""
-    if job["status"] == "queued":
-        return job.get("queued_at", job["created_at"])
-    return job["created_at"]
+_busy = 0                               # 큐에 있거나 실행중인 일의 수 (레코드 없는 동기 호출 포함)
 
 
 def reset() -> None:
     """테스트용: 대기열과 작업 기록을 비운다 (실행 중인 워커는 둔다)."""
-    global _external_active
+    global _busy
     with _job_lock:
         _jobs.clear()
-        _external_active = 0
+        _busy = 0
     while True:
         try:
             _pending.get_nowait()
@@ -56,32 +58,20 @@ def reset() -> None:
             break
 
 
-# ------------------------------------------------------------------ 파이프라인 점유 (동기 IF-02)
-def acquire_pipeline() -> bool:
-    """동기 호출(IF-02 직접 호출) 진입용: 파이프라인이 완전히 비었을 때만 True 와 함께
-    점유 표시를 남긴다. 같은 락 안에서 판정+점유하므로 두 호출이 동시에 통과하지 않는다.
-    반드시 release_pipeline() 과 짝지어 쓴다."""
-    global _external_active
+def submit(fn: Callable[[], Any], job_id: str | None = None) -> Future:
+    """일을 큐 끝에 넣는다. 워커가 차례가 되면 fn() 을 실행하고, 결과나 예외를 Future 에 담는다."""
+    global _busy
+    fut: Future = Future()
     with _job_lock:
-        if _external_active > 0:
-            return False
-        if any(j["status"] in ACTIVE for j in _jobs.values()):
-            return False
-        _external_active += 1
-        return True
+        _busy += 1
+    _pending.put(_Task(fn, fut, job_id))
+    _ensure_worker()
+    return fut
 
 
-def release_pipeline() -> None:
-    """acquire_pipeline() 으로 잡은 점유를 푼다 (finally 에서 호출)."""
-    global _external_active
-    with _job_lock:
-        _external_active = max(0, _external_active - 1)
-
-
-def wait_acquire_pipeline() -> None:
-    """파이프라인이 빌 때까지 기다렸다가 점유한다 (동기 IF-02 직접 호출용)."""
-    while not acquire_pipeline():
-        time.sleep(1.0)
+def run_exclusive(fn: Callable[[], Any]) -> Any:
+    """동기 호출용: 차례가 오면 워커에서 fn() 을 실행하고 끝날 때까지 기다려 결과를 돌려준다 (예외는 그대로 올림)."""
+    return submit(fn).result()
 
 
 # ------------------------------------------------------------------ 작업 만들기
@@ -95,7 +85,6 @@ def create_job(document_id: int, file_name: str, mode: str, llm: str, ai) -> dic
         "mode": mode,
         "llm": llm,
         "status": "queued",
-        "queued_at": now,   # 요약 FIFO 기준 (워커 큐 진입 시각 — created_at 은 파이프라인 시작 시각)
         "progress": None,
         "result": None,
         "error": None,
@@ -106,8 +95,7 @@ def create_job(document_id: int, file_name: str, mode: str, llm: str, ai) -> dic
     }
     with _job_lock:
         _jobs[job_id] = job
-    _pending.put(job_id)
-    _ensure_worker()
+    submit(lambda: _run_job(job_id), job_id)
     return _public(job)
 
 
@@ -119,11 +107,11 @@ def _public(job: dict) -> dict:
 
 def create_upload_job(file_name: str, ai) -> dict:
     """IF-01 시작 시 등록 (문서 ID는 추출 완료 후 연결). 요약 모드는 시작하기 때 정해진다.
-    파이프라인에 뭐라도 있으면 waiting 으로 두어 FIFO 순서를 지킨다 (한 번에 한 파일)."""
+    파이프라인에 뭐라도 있으면 waiting 으로 둔다 (실제 차례는 큐 순서가 정하고, 워커가 시작하면 uploading)."""
     job_id = uuid.uuid4().hex[:12]
     now = time.time()
     with _job_lock:
-        blocked = any(j["status"] in ACTIVE for j in _jobs.values())
+        blocked = _busy > 0 or any(j["status"] in ACTIVE for j in _jobs.values())
         initial = "waiting" if blocked else "uploading"
         job = {
             "job_id": job_id,
@@ -141,81 +129,20 @@ def create_upload_job(file_name: str, ai) -> dict:
             "ai": ai,
         }
         _jobs[job_id] = job
-    _ensure_worker()
     return _public(job)
 
 
-# ------------------------------------------------------------------ 차례 (전체 FIFO, 한 번에 한 파일)
-def _others_allow(job_id: str, my_key: float) -> bool:
-    """(락 안에서) 다른 작업이 추출·요약 중이거나, 나보다 먼저 온 대기 작업이 있으면 False."""
-    for j in _jobs.values():
-        if j["job_id"] == job_id:
-            continue
-        if j["status"] in EXTRACT_ACTIVE or j["status"] == "running":
-            return False
-        if j["status"] in ("waiting", "queued") and _order_key(j) < my_key:
-            return False
-    return True
-
-
-def _claim_turn(job_id: str, statuses: tuple[str, ...], key_of: Callable[[dict], float],
-                on_turn: Callable[[dict], None] | None = None) -> bool:
-    """차례가 되면 True. 같은 락 안에서 판정+전환하므로 순서가 꼬이지 않는다.
-    동기 호출이 파이프라인을 점유중이거나(_external_active), 이 작업이 statuses 가 아니면 False.
-    작업 기록이 없으면(이미 지워짐) 기다릴 이유가 없어 True."""
-    with _job_lock:
-        if _external_active > 0:
-            return False
-        job = _jobs.get(job_id)
-        if not job:
-            return True
-        if job["status"] not in statuses:
-            return False
-        if not _others_allow(job_id, key_of(job)):
-            return False
-        if on_turn:
-            on_turn(job)
-        return True
-
-
-def _start_uploading(job: dict) -> None:
-    if job["status"] == "waiting":
-        job["status"] = "uploading"
-        job["progress"] = {"stage": "uploading"}
-
-
-def claim_extract_turn(job_id: str) -> bool:
-    """추출 차례가 되면 True 를 반환하고 상태를 uploading 으로 바꾼다. 추출 단계가 아니면 False.
-    요약 실행중(running)이나 먼저 온 대기·요약 작업이 있어도 False — 추출∥요약 병렬 금지, 전체 FIFO.
-    추출은 업로드 도착 시각(created_at)이 순서다."""
-    return _claim_turn(job_id, ("uploading", "waiting"), lambda j: j["created_at"], _start_uploading)
-
-
-def claim_summary_turn(job_id: str) -> bool:
-    """요약 차례가 되면 True. 추출중(uploading/extracting)·요약 실행중(running)·
-    먼저 온 대기·요약 작업이 있으면 False. 워커가 running 으로 바꾸기 직전에 호출한다.
-    요약은 큐 진입 시각이 순서다 (adopt 도 지금 들어온 순서)."""
-    return _claim_turn(job_id, ("queued", "running"), _order_key)
-
-
-def _wait_turn(job_id: str, claim: Callable[[str], bool], what: str) -> None:
-    waited = False
-    while not claim(job_id):
-        if not waited:
-            log.info("job %s waiting for %s turn", job_id, what)
-            waited = True
-        time.sleep(1.0)
-
-
-def wait_summary_turn(job_id: str) -> None:
-    """요약 차례가 올 때까지 대기한다. 추출·선행 요약이 끝나면 풀린다."""
-    _wait_turn(job_id, claim_summary_turn, "summary")
-
-
-def wait_extract_turn(job_id: str) -> None:
-    """차례가 올 때까지 대기한다. holder 쪽은 전부 타임아웃이 있는 작업이라
-    (변환 180초·AI 호출 타임아웃) 영원히 막히지 않는다."""
-    _wait_turn(job_id, claim_extract_turn, "extract")
+def run_extract(job_id: str, fn: Callable[[], Any]) -> Any:
+    """업로드 추출을 큐에 넣고 끝날 때까지 기다려 결과를 돌려준다 (IF-01 은 추출이 끝나야 응답).
+    워커가 시작하면 waiting → uploading. 실패는 fn 이 작업을 failed 로 표시하고 예외를 올린다."""
+    def body():
+        with _job_lock:
+            job = _jobs.get(job_id)
+            if job and job["status"] == "waiting":
+                job["status"] = "uploading"
+                job["progress"] = {"stage": "uploading"}
+        return fn()
+    return submit(body, job_id).result()
 
 
 # ------------------------------------------------------------------ 조회·갱신
@@ -258,7 +185,7 @@ def fail_job(job_id: str, error: dict) -> None:
 
 def adopt(document_id: int, mode: str, llm: str) -> dict | None:
     """추출까지 끝난 작업을 요약 큐에 이어붙인다 (없으면 None → 새로 만든다).
-    queued_at 을 지금으로 찍는다 — FIFO는 큐 진입 순서이며, 업로드 시작 시각이 아니다."""
+    FIFO 는 큐에 들어간 순서다 (업로드 시작 시각이 아니라 지금 들어온 순서)."""
     with _job_lock:
         cands = [j for j in _jobs.values()
                  if j["document_id"] == document_id and j["status"] == "extracted"]
@@ -266,10 +193,8 @@ def adopt(document_id: int, mode: str, llm: str) -> dict | None:
         return None
     cands.sort(key=lambda j: j["created_at"], reverse=True)
     job = cands[0]
-    _set(job["job_id"], mode=mode, llm=llm, status="queued", error=None,
-         queued_at=time.time(), progress={"stage": "queued"})
-    _pending.put(job["job_id"])
-    _ensure_worker()
+    _set(job["job_id"], mode=mode, llm=llm, status="queued", error=None, progress={"stage": "queued"})
+    submit(lambda: _run_job(job["job_id"]), job["job_id"])
     with _job_lock:
         return _public(_jobs[job["job_id"]])
 
@@ -337,27 +262,43 @@ def _progress_cb(job_id: str) -> Callable[[dict], None]:
 
 
 def _ensure_worker() -> None:
-    """요약 워커 스레드가 없거나 죽었으면 새로 띄운다 (작업을 만들 때마다 부른다)."""
+    """워커 스레드가 없거나 죽었으면 새로 띄운다 (일을 넣을 때마다 부른다)."""
     global _worker
     with _job_lock:
         if _worker is not None and _worker.is_alive():
             return
-        _worker = threading.Thread(target=_worker_loop, daemon=True, name="summary-jobs")
+        _worker = threading.Thread(target=_worker_loop, daemon=True, name="job-worker")
         _worker.start()
 
 
 def _worker_loop() -> None:
+    global _busy
     while True:
-        job_id = _pending.get()
+        task = _pending.get()
         try:
-            _run_job(job_id)
-        except Exception as e:                      # 예상 못 한 오류가 워커를 죽이지 않게 — 그 작업만 실패로
-            log.exception("summary worker error job=%s", job_id)
-            _set(job_id, status="failed", finished_at=time.time(), error=InternalError(str(e)).payload()["error"])
+            task.future.set_result(task.fn())
+        except Exception as e:                      # 예상 못 한 오류가 워커를 죽이지 않게 — 그 일만 실패로
+            task.future.set_exception(e)
+            if task.job_id:
+                _fail_if_unfinished(task.job_id, e)
+        finally:
+            with _job_lock:
+                _busy = max(0, _busy - 1)
+
+
+def _fail_if_unfinished(job_id: str, e: Exception) -> None:
+    """일이 예외로 끝났는데 작업이 아직 끝난 상태가 아니면 실패로 표시한다 (이미 failed 면 그 오류를 덮어쓰지 않음)."""
+    with _job_lock:
+        job = _jobs.get(job_id)
+        if not job or job["status"] in FINISHED:
+            return
+    if not isinstance(e, AppError):
+        log.exception("job %s failed unexpectedly", job_id)
+    err = (e if isinstance(e, AppError) else InternalError(str(e))).payload()["error"]
+    fail_job(job_id, err)
 
 
 def _run_job(job_id: str) -> None:
-    wait_summary_turn(job_id)   # 추출·선행 작업이 끝나야 running 으로 (병렬 금지)
     with _job_lock:
         job = _jobs.get(job_id)
     if not job:

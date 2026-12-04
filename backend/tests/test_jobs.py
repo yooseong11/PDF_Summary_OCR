@@ -87,102 +87,94 @@ def test_draft_tail_returns_only_new_text():
         jobstore.reset()
 
 
-def _put_record(job_id, status, created_at, document_id=1, queued_at=None):
-    """워커와 무관하게 레코드만 직접 넣는다 (게이트 판정 단위 테스트용)."""
-    from app.services import jobs as jobstore
-    with jobstore._job_lock:
-        rec = {
-            "job_id": job_id, "document_id": document_id, "file_name": "a.pdf",
-            "mode": "default", "llm": "local", "status": status, "progress": None,
-            "result": None, "error": None, "created_at": created_at,
-            "started_at": None, "finished_at": None, "ai": None,
-        }
-        if queued_at is not None:
-            rec["queued_at"] = queued_at
-        jobstore._jobs[job_id] = rec
-
-
-def test_extract_waits_for_running_summary():
-    """요약 실행중에는 추출이 차례를 받지 못한다 (한 번에 한 파일)."""
+def test_one_at_a_time_in_fifo_order():
+    """한 번에 한 일만, 들어온 순서대로 돈다 (추출·요약·동기 호출이 같은 큐)."""
+    import threading
     from app.services import jobs as jobstore
     jobstore.reset()
     try:
-        _put_record("s1", "running", 1.0)
-        _put_record("e1", "uploading", 2.0, document_id=None)
-        assert jobstore.claim_extract_turn("e1") is False
-        jobstore._set("s1", status="done", finished_at=3.0)
-        assert jobstore.claim_extract_turn("e1") is True
+        order, running, overlap = [], [0], []
+        gate = threading.Event()
+
+        def task(name, wait=None):
+            def fn():
+                running[0] += 1
+                overlap.append(running[0])
+                if wait:
+                    wait.wait(5)
+                order.append(name)
+                running[0] -= 1
+                return name
+            return fn
+        f1 = jobstore.submit(task("a", gate))
+        f2 = jobstore.submit(task("b"))
+        f3 = jobstore.submit(task("c"))
+        assert not f2.done()                      # a 가 끝나기 전에는 b 가 시작하지 않는다
+        gate.set()
+        assert [f.result(5) for f in (f1, f2, f3)] == ["a", "b", "c"]
+        assert order == ["a", "b", "c"] and max(overlap) == 1
     finally:
         jobstore.reset()
 
 
-def test_summary_waits_for_extracting_upload():
-    """추출중에는 요약이 차례를 받지 못한다 (한 번에 한 파일)."""
+def test_run_exclusive_returns_result_and_raises_error():
     from app.services import jobs as jobstore
     jobstore.reset()
     try:
-        _put_record("e1", "extracting", 1.0, document_id=None)
-        _put_record("s1", "queued", 2.0)
-        assert jobstore.claim_summary_turn("s1") is False
-        jobstore._set("e1", status="extracted", document_id=9)
-        assert jobstore.claim_summary_turn("s1") is True
+        assert jobstore.run_exclusive(lambda: 7) == 7
+        try:
+            jobstore.run_exclusive(lambda: (_ for _ in ()).throw(ValueError("x")))
+            raise AssertionError("예외가 올라와야 함")
+        except ValueError:
+            pass
+        assert jobstore.run_exclusive(lambda: 8) == 8         # 예외 뒤에도 워커가 산다
     finally:
         jobstore.reset()
 
 
-def test_pipeline_fifo_by_created_at():
-    """먼저 온 작업이 먼저: 늦은 추출은 먼저 온 요약을, 늦은 요약은 먼저 온 대기를 앞지르지 못한다."""
+def test_extract_job_waits_then_becomes_uploading():
+    """앞선 일이 있으면 waiting, 워커가 시작하면 uploading, 진행 이벤트가 오면 extracting."""
+    import threading
     from app.services import jobs as jobstore
     jobstore.reset()
     try:
-        _put_record("s1", "queued", 1.0)
-        _put_record("e1", "waiting", 2.0, document_id=None)
-        assert jobstore.claim_extract_turn("e1") is False   # 먼저 온 요약이 대기중
-        assert jobstore.claim_summary_turn("s1") is True    # 먼저 온 요약은 차례 받음
-    finally:
-        jobstore.reset()
-    jobstore.reset()
-    try:
-        _put_record("e1", "waiting", 1.0, document_id=None)
-        _put_record("s1", "queued", 2.0)
-        assert jobstore.claim_summary_turn("s1") is False   # 먼저 온 추출 대기가 있음
-        assert jobstore.claim_extract_turn("e1") is True    # 먼저 온 추출은 차례 받음
-    finally:
-        jobstore.reset()
-
-
-def test_adopted_job_does_not_deadlock_head():
-    """실제 교착 재현: 먼저 큐에 들어간 요약 S 뒤에, 업로드가 먼저 시작된 작업 E 가
-    adopt 로 큐에 이어져도 S 는 차례를 받는다 (FIFO는 큐 진입 순)."""
-    from app.services import jobs as jobstore
-    jobstore.reset()
-    try:
-        _put_record("s1", "queued", 200.0, queued_at=200.0)   # 워커가 꺼낸 head
-        _put_record("e1", "queued", 100.0, queued_at=300.0)   # adopt 로 뒤늦게 큐 진입
-        assert jobstore.claim_summary_turn("s1") is True
-        # e1 차례가 되면 s1은 이미 진행중이거나 끝났으므로 e1도 막히지 않음
-        jobstore._set("s1", status="done", finished_at=400.0)
-        assert jobstore.claim_summary_turn("e1") is True
+        gate = threading.Event()
+        blocker = jobstore.submit(lambda: gate.wait(5))
+        job = jobstore.create_upload_job("r.pdf", ai=None)
+        assert job["status"] == "waiting"
+        seen = []
+        result = []
+        t = threading.Thread(target=lambda: result.append(jobstore.run_extract(
+            job["job_id"], lambda: seen.append(jobstore.get_job(job["job_id"])["status"]) or "ok")))
+        t.start()
+        assert jobstore.get_job(job["job_id"])["status"] == "waiting"
+        gate.set()
+        t.join(5)
+        blocker.result(5)
+        assert result == ["ok"] and seen == ["uploading"]
     finally:
         jobstore.reset()
 
 
-def test_acquire_pipeline_exclusive():
-    """동기 호출 점유는 배타적: 점유중에는 다른 진입·추출·요약 차례가 모두 막힌다."""
+def test_failed_extract_keeps_its_own_error():
+    """추출이 AppError 로 실패해 작업을 failed 로 표시했다면, 워커가 INTERNAL 로 덮어쓰지 않는다."""
+    from app.errors import ExtractFailed
     from app.services import jobs as jobstore
     jobstore.reset()
     try:
-        assert jobstore.acquire_pipeline() is True
-        assert jobstore.acquire_pipeline() is False
-        _put_record("e1", "uploading", 1.0, document_id=None)
-        _put_record("s1", "queued", 2.0)
-        assert jobstore.claim_extract_turn("e1") is False
-        assert jobstore.claim_summary_turn("s1") is False
-        jobstore.release_pipeline()
-        jobstore._set("e1", status="done", finished_at=3.0)
-        jobstore._set("s1", status="done", finished_at=3.0)
-        assert jobstore.acquire_pipeline() is True
-        jobstore.release_pipeline()
+        job = jobstore.create_upload_job("r.pdf", ai=None)
+
+        def fn():
+            e = ExtractFailed("글자 없음")
+            jobstore.fail_job(job["job_id"], e.payload()["error"])
+            raise e
+        try:
+            jobstore.run_extract(job["job_id"], fn)
+            raise AssertionError("예외가 올라와야 함")
+        except ExtractFailed:
+            pass
+        got = jobstore.get_job(job["job_id"])
+        assert got["status"] == "failed" and got["error"]["code"] == "EXTRACT_FAILED"
     finally:
         jobstore.reset()
 
@@ -267,3 +259,41 @@ def test_job_records_main_style_progress(client, digital_pdf, monkeypatch):
     assert j["status"] == "done", j
     finals = [p for p in seen if p.get("step") == "final"]
     assert finals and finals[-1]["draft"].lstrip().startswith("{") and "overview" in finals[-1]["draft"]
+
+
+def test_concurrent_uploads_and_summary_run_one_at_a_time(client, digital_pdf, monkeypatch):
+    """업로드 2건과 요약 1건이 동시에 들어와도 한 번에 하나만 돈다 (추출·요약이 같은 워커)."""
+    import threading
+    from app.services import documents as docs_service, pipeline
+    doc = upload(client, digital_pdf, "first.pdf").json()["document_id"]
+
+    lock, running, peak, order = threading.Lock(), [0], [0], []
+    real_upload, real_summary = docs_service.run_upload, pipeline.run_summary
+
+    def watch(name, real):
+        def wrapped(*a, **k):
+            with lock:
+                running[0] += 1
+                peak[0] = max(peak[0], running[0])
+                order.append(f"{name}+")
+            try:
+                time.sleep(0.3)
+                return real(*a, **k)
+            finally:
+                with lock:
+                    running[0] -= 1
+        return wrapped
+    monkeypatch.setattr(docs_service, "run_upload", watch("upload", real_upload))
+    monkeypatch.setattr(pipeline, "run_summary", watch("summary", real_summary))
+
+    statuses = []
+    ts = [threading.Thread(target=lambda n=n: statuses.append(upload(client, digital_pdf, n).status_code))
+          for n in ("a.pdf", "b.pdf")]
+    [t.start() for t in ts]
+    time.sleep(0.1)
+    job_id = client.post("/api/jobs", json={"document_id": doc}).json()["job_id"]
+    [t.join(30) for t in ts]
+    assert statuses == [200, 200]
+    assert _wait_done(client, job_id)["status"] == "done"
+    assert peak[0] == 1, f"겹쳐 실행됨: {order}"
+    assert sorted(order) == ["summary+", "upload+", "upload+"]

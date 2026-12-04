@@ -70,12 +70,13 @@ def upload(request: Request, file: UploadFile = File(...),
     kind = extract.validate(data, name, cfg)                  # 형식·크기 오류는 스트리밍 전에 일반 오류 응답으로
     tracked = jobstore.create_upload_job(name, _ai(request))  # 알약용: 서버 등록은 요청 도착 즉시
     tracked_id = tracked["job_id"]
-    jobstore.wait_extract_turn(tracked_id)                     # 추출은 한 번에 하나씩 (FIFO)
     ai = _ai(request)
 
     def work(progress=None) -> UploadResponse:
-        """추출 → 저장 → 작업 상태 전이는 서비스가 한다. 실패는 공용 500 핸들러(스트리밍이면 _stream_events)가 처리."""
-        return UploadResponse(**docs.run_upload(tracked_id, cfg, data, name, kind, ai, image_ocr, progress))
+        """차례가 오면 워커가 추출 → 저장 → 작업 상태 전이(서비스)를 하고, 여기서는 끝날 때까지 기다린다 (한 번에 한 파일, FIFO).
+        실패는 공용 500 핸들러(스트리밍이면 _stream_events)가 처리."""
+        return jobstore.run_extract(tracked_id, lambda: UploadResponse(
+            **docs.run_upload(tracked_id, cfg, data, name, kind, ai, image_ocr, progress)))
 
     if stream:
         return StreamingResponse(_stream_events(f"upload {name!r}", work), media_type="application/x-ndjson")
@@ -97,14 +98,10 @@ def summarize_document(doc_id: int, request: Request, body: SummaryRequest | Non
 
 
 def _summarize(doc_id: int, ai, cfg: dict, body: SummaryRequest, on_progress=None) -> SummaryResponse:
-    """한 번에 한 파일: 파이프라인을 점유하고 통째로 처리 (변환·인식·OCR·임베딩·요약 직렬, D24).
-    스트리밍(?stream=1)이면 이 함수가 스트림 스레드에서 돈다."""
-    jobstore.wait_acquire_pipeline()
-    try:
-        result = pipeline.run_summary(doc_id, normalize_llm(body.llm), body.mode, ai, cfg, on_progress)
-        return SummaryResponse(**result)
-    finally:
-        jobstore.release_pipeline()
+    """한 번에 한 파일: 작업 큐에서 차례가 오면 통째로 처리 (변환·인식·OCR·임베딩·요약 직렬, D24).
+    스트리밍(?stream=1)이면 이 함수가 스트림 스레드에서 돌며 워커가 끝나기를 기다린다."""
+    return jobstore.run_exclusive(lambda: SummaryResponse(
+        **pipeline.run_summary(doc_id, normalize_llm(body.llm), body.mode, ai, cfg, on_progress)))
 
 
 # ------------------------------------------------------------------ IF-03

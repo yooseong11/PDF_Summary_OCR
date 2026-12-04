@@ -1,4 +1,4 @@
-"""작업 큐 관리: 워커 재시작·생존, 끝난 작업 정리, 진행 기록 원자성, 차례 판정 공통화 (DB 없이 돈다)."""
+"""작업 큐 관리: 워커 재시작·생존, 끝난 작업 정리, 진행 기록 원자성 (DB 없이 돈다)."""
 from __future__ import annotations
 
 import queue
@@ -51,21 +51,21 @@ def test_ensure_worker_keeps_live_thread(monkeypatch):
 
 
 def test_unexpected_error_fails_only_that_job_and_worker_keeps_running(monkeypatch):
-    """_run_job 밖(차례 대기 등)에서 예외가 나도 워커는 살아남아 다음 작업을 처리한다."""
+    """일 안에서 예상 못 한 예외가 나도 워커는 살아남아 다음 일을 처리한다."""
+    from concurrent.futures import Future
     _put("bad", "queued")
     _put("good", "queued", created_at=2.0)
     calls = []
 
-    def fake_run(job_id):
+    def run(job_id):
         calls.append(job_id)
         if job_id == "bad":
             raise RuntimeError("차례 판정 중 오류")
         jobstore._set(job_id, status="done", finished_at=time.time())
-    monkeypatch.setattr(jobstore, "_run_job", fake_run)
     q = queue.Queue()                                   # 앞선 테스트가 띄운 실제 워커는 옛 큐에서 기다리므로 이 큐를 못 본다
     monkeypatch.setattr(jobstore, "_pending", q)
-    q.put("bad")
-    q.put("good")
+    for jid in ("bad", "good"):
+        q.put(jobstore._Task(lambda jid=jid: run(jid), Future(), jid))
     t = threading.Thread(target=jobstore._worker_loop, daemon=True)
     t.start()
     for _ in range(100):
@@ -83,7 +83,6 @@ def test_pipeline_failure_is_reported_with_app_error_payload(monkeypatch):
     def boom(*a, **k):
         raise ExtractFailed("원문 없음")
     monkeypatch.setattr(jobstore.pipeline, "run_summary", boom)
-    monkeypatch.setattr(jobstore, "wait_summary_turn", lambda job_id: None)
     jobstore._run_job("j")
     j = jobstore.get_job("j")
     assert j["status"] == "failed" and j["error"]["code"] == "EXTRACT_FAILED" and j["finished_at"]
@@ -158,25 +157,6 @@ def test_progress_cb_concurrent_deltas_are_not_lost():
     assert len(jobstore.get_job("j")["progress"]["draft"]) == 800
 
 
-# ------------------------------------------------------------------ 차례 판정 (공통화 뒤에도 같은 규칙)
-def test_claim_returns_true_for_missing_job():
-    assert jobstore.claim_extract_turn("없음") is True and jobstore.claim_summary_turn("없음") is True
-
-
-def test_claim_extract_promotes_waiting_to_uploading_but_summary_claim_does_not_change_status():
-    _put("e", "waiting", created_at=1.0)
-    assert jobstore.claim_extract_turn("e") is True
-    assert jobstore.get_job("e")["status"] == "uploading" and jobstore.get_job("e")["progress"] == {"stage": "uploading"}
-    _put("s", "queued", created_at=0.5)
-    jobstore._set("e", status="done", finished_at=2.0)
-    assert jobstore.claim_summary_turn("s") is True and jobstore.get_job("s")["status"] == "queued"
-
-
-def test_claim_respects_wrong_status():
-    _put("x", "extracted")
-    assert jobstore.claim_extract_turn("x") is False and jobstore.claim_summary_turn("x") is False
-
-
 def test_active_for_document_filters_by_mode_and_returns_earliest():
     _put("a", "running", created_at=2.0, mode="sections")
     _put("b", "queued", created_at=1.0, mode="default")
@@ -188,5 +168,6 @@ def test_active_for_document_filters_by_mode_and_returns_earliest():
 
 
 def test_removed_names_are_gone():
-    for name in ("_rev", "_bump", "revision", "_worker_started"):
+    for name in ("_rev", "_bump", "revision", "_worker_started", "claim_extract_turn", "claim_summary_turn",
+                 "acquire_pipeline", "release_pipeline", "wait_acquire_pipeline", "_external_active", "_order_key"):
         assert not hasattr(jobstore, name), f"jobs.{name} 는 쓰이지 않아 지웠다"
