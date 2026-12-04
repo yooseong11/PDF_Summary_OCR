@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import { api, toApiError } from '../api/client'
 import type { DocumentDetail, SimilarItem } from '../api/types'
 import { useAppContext } from '../context/AppContext'
-import { pickSimilarDocs } from '../lib/similar'
 import { similarCoverageNote } from '../messages'
 
 type State =
@@ -29,7 +28,7 @@ export function SimilarDocuments({ doc, active }: { doc: DocumentDetail; active:
       if (!alive.current || mine !== request.current) return
       setState({
         status: 'done',
-        items: pickSimilarDocs(r.items, doc.file_name),
+        items: r.items,
         note: similarCoverageNote(r.summarized_documents ?? 0, r.indexed_documents, r.failed_documents ?? 0),
       })
     } catch (e) {

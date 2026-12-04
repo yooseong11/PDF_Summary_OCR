@@ -10,7 +10,9 @@
 """
 from __future__ import annotations
 
+import hashlib
 import logging
+from pathlib import Path
 import re
 
 import numpy as np
@@ -172,6 +174,34 @@ def reindex(ai: AIService, cfg: dict, document_id: int | None = None) -> dict:
     return {"indexed": len(ok), "failed": failed, "model": ai.embed_model()}
 
 
+def _file_identity(path: str, document_id: int) -> str:
+    # 없거나 읽을 수 없는 원본은 다른 문서와 합치지 않는다.
+    try:
+        digest = hashlib.sha256()
+        with Path(path).open("rb") as original:
+            for block in iter(lambda: original.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest()
+    except OSError:
+        return f"missing:{document_id}"
+
+
+def _distinct_files(rows: list[dict], current: dict, top_k: int) -> list[tuple[int, float]]:
+    seen = {_file_identity(current["stored_path"], current["id"])}
+    result = []
+    for row in rows:
+        if row["document_id"] == current["id"]:
+            continue
+        identity = _file_identity(row["stored_path"], row["document_id"])
+        if identity in seen:
+            continue
+        seen.add(identity)
+        result.append((row["document_id"], round(float(row["score"]), 4)))
+        if len(result) >= top_k:
+            break
+    return result
+
+
 def similar(ai: AIService, cfg: dict, q: str | None = None, document_id: int | None = None,
             top_k: int | None = None) -> tuple[list[tuple[int, float]], int]:
     """[(document_id, score)] 유사도 높은 순, 색인된 문서 수."""
@@ -179,7 +209,8 @@ def similar(ai: AIService, cfg: dict, q: str | None = None, document_id: int | N
     model = ai.embed_model()
     indexed = db.indexed_count(model)
     if document_id is not None:
-        if db.get_document(document_id) is None:
+        current = db.get_document(document_id)
+        if current is None:
             raise NotFound(f"document {document_id}")
         qv = db.document_centroid(document_id, model)
         if qv is None:                                  # 아직 색인 전이면 지금 만든다 (실패하면 IndexFailed — '요약 실패' 가 아님)
@@ -188,6 +219,7 @@ def similar(ai: AIService, cfg: dict, q: str | None = None, document_id: int | N
             indexed = db.indexed_count(model)
         if qv is None:
             return [], indexed
+        return _distinct_files(db.ranked_document_files(qv, model), current, top_k), indexed
     else:
         if indexed == 0:
             return [], 0

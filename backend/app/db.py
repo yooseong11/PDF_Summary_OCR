@@ -337,6 +337,17 @@ def nearest_documents(vector, model: str, top_k: int, exclude: int | None = None
     return sorted(best.items(), key=lambda x: -x[1])[:top_k]
 
 
+def ranked_document_files(vector, model: str) -> list[dict]:
+    """문서 기준 검색: 청크 수나 재업로드 수에 잘리지 않게 모든 문서를 최고 점수순으로 반환."""
+    v = np.asarray(vector, dtype=np.float32)
+    with _conn() as c:
+        return c.execute(
+            "SELECT d.id AS document_id, d.stored_path, MAX(1 - (ch.embedding <=> %s)) AS score"
+            " FROM chunks ch JOIN documents d ON d.id = ch.document_id"
+            " WHERE ch.model = %s GROUP BY d.id ORDER BY score DESC, d.id",
+            (v, model)).fetchall()
+
+
 def documents_without_chunks(model: str) -> list[int]:
     with _conn() as c:
         rows = c.execute("SELECT d.id FROM documents d WHERE NOT EXISTS "                 # 요약된 문서만 (v0.26)

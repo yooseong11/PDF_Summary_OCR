@@ -154,9 +154,9 @@ export const api = {
 
   /** IF-06 유사 문서 검색 */
   similar: (q: string) => call<SimilarResponse>(http.get('/search/similar', { params: { q } })),
-  /** 이 문서와 비슷한 문서 (문서 상세의 "비슷한 문서"). 같은 파일 중복을 거르려고 넉넉히 받는다 */
-  similarTo: (documentId: number, topK = 30) =>
-    call<SimilarResponse>(http.get('/search/similar', { params: { document_id: documentId, top_k: topK } })),
+  /** 이 문서와 비슷한 문서 (문서 상세의 "비슷한 문서"). 서버에서 원본 파일 중복을 제외한 상위 5건을 받는다 */
+  similarTo: (documentId: number) =>
+    call<SimilarResponse>(http.get('/search/similar', { params: { document_id: documentId, top_k: 5 } })),
 
   /** 유사 검색 색인 다시 만들기 (v0.26). documentId 가 없으면 색인이 없는 요약된 문서 모두 — 실패한 문서는 failed 로 */
   reindex: (documentId?: number) =>
