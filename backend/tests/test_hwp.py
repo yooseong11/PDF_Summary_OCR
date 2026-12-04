@@ -2,7 +2,7 @@
 
 - validate/to_pdf/extract 테스트는 DB 없이 돈다.
 - API 업로드 테스트는 make_client 를 쓰므로 DB 없으면 자동 스킵 (conftest).
-- 실제 rhwp 바이너리가 없어도 스텁으로 돈다. 실바이너리 검증은 tools/hwp_cli.py 로 수동.
+- 실제 rhwp 바이너리가 없어도 스텁으로 돈다. 실바이너리 검증은 scripts/hwp_cli.py 로 수동.
 """
 from __future__ import annotations
 

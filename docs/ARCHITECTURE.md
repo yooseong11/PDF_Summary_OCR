@@ -141,7 +141,7 @@ documents 1─1..N pages · 1─0..2 summaries(방식마다 1건, 같은 방식�
 - 컬럼 길이(VARCHAR) 초과값은 앱이 잘라 저장 (키워드 100자·분류 50자·파일명 255자는 확장자 유지).
 - TIMESTAMPTZ 는 UTC 로 저장되고, API 는 이 PC 현지 시각으로 돌려줌 (목록의 업로드일이 하루 밀리지 않게).
 - 테스트: 운영 DB 와 분리된 `pdfbrief_test` (MIG-09). 이름이 `_test` 로 끝나지 않으면 테스트가 거부. 테스트마다 TRUNCATE.
-- 기존 SQLite 데이터는 `python -m app.migrate_sqlite` 로 이전 (문서 ID 유지, 재실행 안전, 1024차원이 아닌 청크는 건너뛰고 reindex 안내).
+- 기존 SQLite 데이터는 `python -m scripts.migrate_sqlite` 로 이전 (문서 ID 유지, 재실행 안전, 1024차원이 아닌 청크는 건너뛰고 reindex 안내).
 - 산출물과 다른 점: 운영자 매뉴얼은 `docker cp schema.sql` 로 테이블을 만들지만, 백엔드가 자동 적용하므로 이 단계는 선택.
 
 ### D13. 한글(.hwp/.hwpx)은 PDF 로 변환해 기존 경로로 처리 (2026-11-30)
@@ -240,9 +240,9 @@ documents 1─1..N pages · 1─0..2 summaries(방식마다 1건, 같은 방식�
   `office.fonts` 후보 중 설치된 첫 번째로 바꾸고(테마 참조 제거, 기호 글꼴 유지), 그 글꼴 파일을 임시 프로필 `user/fonts` 에 링크한다.
   이유: 없는 글꼴은 한글 없는 번들 글꼴로 대체되고, headless LibreOffice 는 시스템 글꼴을 못 보는 경우가 있음(macOS 실측).
   문서 원래 글꼴 모양은 포기하고 '어느 PC 에서나 한글이 보이는 것'을 택함 (사용자 결정). 구형 doc/xls/ppt 는 OOXML 로 한 번 바꾼 뒤 적용.
-- **자동 설치**: 백엔드 시작(lifespan) 때 soffice 가 없으면 OS 별 설치 시도(macOS brew cask, Linux `sudo -n` apt/dnf, Windows winget).
-  실패해도 시작은 계속(Office 만 비활성). pytest 중이거나 `PDFBRIEF_SKIP_OFFICE_INSTALL=1` 이면 건너뜀.
-  설치가 끝날 때까지(최대 20분) 서버 시작이 기다리는 점은 남은 과제.
+- **설치는 앱 밖**: 백엔드는 시작할 때 soffice 를 확인만 하고, 없으면 경고 로그만 남긴 채 시작한다(Office 만 비활성).
+  설치는 `cd backend && uv run python -m scripts.setup_office` 로 사람이 한 번 실행(macOS brew cask, Linux `sudo -n` apt/dnf, Windows winget).
+  예전에는 lifespan 에서 자동 설치해 서버 시작이 최대 20분 멈출 수 있었음 → 구조 정리로 분리. soffice 탐색 로직은 `services/office.py` 한 곳.
 - **표 탐색 격리**: PyMuPDF `find_tables()` 가 LibreOffice 변환본 일부에서 세그폴트를 냄(실측) → 벡터 선이 있는 쪽만 자식 프로세스
   (`services/_tables_child.py`)에서 실행, 죽거나 60초 넘으면 표 없이 진행. 모든 PDF 에 적용되므로 선이 있는 쪽마다 프로세스 1개 + PDF 전체 직렬화 비용이 생김
   (큰 문서 추출 시간 실측 필요).

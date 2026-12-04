@@ -1,7 +1,8 @@
 """DOCX·XLSX·PPTX (및 구형 DOC·XLS·PPT) → PDF 변환 (LibreOffice headless 호출).
 
 - 변환 결과가 PDF 바이트이므로 이후 처리는 기존 PDF 추출 경로를 그대로 쓴다 (HWP 와 동일).
-- 바이너리 탐색 순서: 설정 office.bin → 환경변수 OFFICE_BIN → 자동 설치 모듈 탐색 → PATH 의 soffice.
+- 바이너리 탐색 순서 (이 파일 한 곳): 설정 office.bin → 환경변수 OFFICE_BIN → LIBREOFFICE_BIN·SOFFICE_BIN
+  → PATH 의 soffice → macOS 앱 → Windows 기본 설치 위치. 설치는 앱이 하지 않는다 (scripts/setup_office.py).
 - 동시 변환이 LibreOffice 사용자 프로필을 공유해 충돌하지 않도록 변환마다
   임시 프로필(-env:UserInstallation)을 쓴다.
 - 글꼴: 변환 전에 문서의 모든 글꼴을 이 PC 의 보편 한글 글꼴 하나로 바꾸고, 그 글꼴 파일을 임시 프로필에 넣는다
@@ -13,6 +14,7 @@ from __future__ import annotations
 import io
 import logging
 import os
+import platform
 import shutil
 import subprocess
 import tempfile
@@ -21,10 +23,11 @@ from pathlib import Path
 
 from .. import config
 from ..errors import ExtractFailed
-from ..libre_office_install import find_soffice
 from . import office_fonts
 
 log = logging.getLogger("pdfbrief.office")
+
+MAC_APP_BIN = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
 
 OFFICE_EXTS = (".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt")
 _LEGACY_TO_OOXML = {".doc": ".docx", ".xls": ".xlsx", ".ppt": ".pptx"}
@@ -49,6 +52,44 @@ def sniff_suffix(data: bytes, fallback: str = ".docx") -> str:
     return fallback
 
 
+def _windows_candidates() -> list[Path]:
+    """Windows 기본 설치 위치의 soffice.exe 후보 (Program Files · Program Files (x86)). Windows 가 아니면 빈 목록.
+
+    Windows용 LibreOffice 설치 프로그램은 PATH 에 등록하지 않으므로 기본 위치를 직접 확인해야 한다.
+    """
+    if platform.system() != "Windows":
+        return []
+    roots = [os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
+             r"C:\Program Files", r"C:\Program Files (x86)"]
+    out: list[Path] = []
+    for root in roots:
+        if root:
+            p = Path(root) / "LibreOffice" / "program" / "soffice.exe"
+            if p not in out:
+                out.append(p)
+    return out
+
+
+def find_soffice() -> str | None:
+    """설정과 무관한 시스템 탐색. 없으면 None.
+
+    순서: 환경변수(LIBREOFFICE_BIN·SOFFICE_BIN) → PATH → macOS 앱 → Windows 기본 설치 위치.
+    """
+    env = os.environ.get("LIBREOFFICE_BIN") or os.environ.get("SOFFICE_BIN")
+    if env and Path(env).exists():
+        return env
+    for name in ("soffice", "soffice.bin"):
+        p = shutil.which(name)
+        if p:
+            return p
+    if Path(MAC_APP_BIN).exists():
+        return MAC_APP_BIN
+    for p in _windows_candidates():
+        if p.is_file():
+            return str(p)
+    return None
+
+
 def find_bin(cfg: dict) -> str:
     """쓸 수 있는 soffice 실행 파일 경로. 없으면 ExtractFailed."""
     office = cfg.get("office", {}) or {}
@@ -60,11 +101,11 @@ def find_bin(cfg: dict) -> str:
     for c in cands:
         if c and Path(c).is_file() and os.access(c, os.X_OK):
             return c
-    found = find_soffice() or shutil.which("soffice") or shutil.which("soffice.bin")
+    found = find_soffice()
     if found:
         return found
     raise ExtractFailed(f"Office 변환기(LibreOffice)를 찾을 수 없음 (확인: {', '.join(cands) or '(설정 없음)'}, PATH, 기본 설치 위치). "
-                        "서버 시작 시 자동 설치되거나 수동 설치 필요")
+                        "설치: cd backend && uv run python -m scripts.setup_office")
 
 
 def available(cfg: dict) -> tuple[bool, str]:

@@ -9,7 +9,7 @@ import psycopg
 import pytest
 
 from app import db
-from app.migrate_sqlite import migrate
+from scripts.migrate_sqlite import migrate
 from conftest import TEST_DB, upload
 
 

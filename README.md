@@ -57,7 +57,7 @@ docker exec pdfbrief-db createdb -U pdfbrief pdfbrief_test           # 테스트
 **이전 버전(SQLite)에서 쓰던 데이터가 있으면** 한 번 옮깁니다 (`backend/data/pdfbrief.db` → PostgreSQL, 문서 ID 유지, 여러 번 실행해도 안전):
 
 ```bash
-cd backend && uv run python -m app.migrate_sqlite
+cd backend && uv run python -m scripts.migrate_sqlite
 ```
 
 ### HWP 변환기 (한글 파일을 받으려면)
@@ -66,8 +66,8 @@ cd backend && uv run python -m app.migrate_sqlite
 
 ```bash
 cd backend
-uv run python tools/hwp_cli.py fetch     # 이 OS 용 릴리스를 받고 sha256 확인
-uv run python tools/hwp_cli.py check     # 바이너리·버전 확인
+uv run python scripts/hwp_cli.py fetch     # 이 OS 용 릴리스를 받고 sha256 확인
+uv run python scripts/hwp_cli.py check     # 바이너리·버전 확인
 ```
 
 변환기가 없으면 화면에서 한글 파일을 고르는 즉시 안내가 나오고, 다른 형식은 그대로 쓸 수 있습니다.
@@ -76,10 +76,10 @@ uv run python tools/hwp_cli.py check     # 바이너리·버전 확인
 
 .docx/.xlsx/.pptx (구형 .doc/.xls/.ppt 포함)는 **LibreOffice** 로 PDF 로 바꾼 뒤 한글 파일과 같은 방식으로 처리합니다.
 
-- 백엔드를 시작할 때 LibreOffice(`soffice`)가 없으면 **자동 설치를 시도**합니다 — macOS `brew install --cask libreoffice`,
-  Linux `sudo -n apt-get/dnf` (비밀번호 없는 sudo 필요), Windows `winget`. 수백 MB 라 첫 시작이 오래 걸릴 수 있습니다.
-  실패해도 서버는 정상 시작하고 Office 형식만 막힙니다 (화면에서 고르는 즉시 안내, 모델 목록 패널에 'Office 변환' 상태).
-- 자동 설치를 끄려면 `PDFBRIEF_SKIP_OFFICE_INSTALL=1`. 직접 설치·확인: `cd backend && uv run python -m app.libre_office_install`
+- 백엔드는 LibreOffice(`soffice`)를 **자동으로 설치하지 않습니다.** 없으면 시작 로그에 경고만 남고 서버는 정상 시작하며
+  Office 형식만 막힙니다 (화면에서 고르는 즉시 안내, 모델 목록 패널에 'Office 변환' 상태).
+- 설치·확인은 한 번만 직접 실행합니다: `cd backend && uv run python -m scripts.setup_office` — macOS `brew install --cask libreoffice`,
+  Linux `sudo -n apt-get/dnf` (비밀번호 없는 sudo 필요), Windows `winget`. 수백 MB 라 오래 걸릴 수 있습니다.
 - 경로 지정: `config.yaml` `office.bin` 또는 환경변수 `OFFICE_BIN` (`LIBREOFFICE_BIN`). 변환 제한 시간 `office.timeout_s` (기본 180초)
 - 한글 깨짐 방지: 변환 전에 문서의 모든 글꼴을 이 PC 의 보편 한글 글꼴 하나로 바꿉니다 (`office.fonts` 중 설치된 첫 번째 —
   Windows 맑은 고딕, macOS Apple SD Gothic Neo). Linux 는 `fonts-nanum` 또는 `fonts-noto-cjk` 를 설치하세요.
@@ -89,8 +89,8 @@ uv run python tools/hwp_cli.py check     # 바이너리·버전 확인
 
 ```bash
 cd backend
-uv run python -m app.models_cli status    # 모델별 준비 상태
-uv run python -m app.models_cli pull      # 없는 모델 다운로드 (Hugging Face)
+uv run python -m scripts.models_cli status    # 모델별 준비 상태
+uv run python -m scripts.models_cli pull      # 없는 모델 다운로드 (Hugging Face)
 ```
 
 - 모델 목록은 `backend/config.yaml` 에 있습니다 (NFR-10: 코드 수정 없이 교체).
@@ -257,6 +257,6 @@ cd frontend && npm run e2e           # 화면 흐름 스모크 테스트 — 백
 | 백엔드가 시작하자마자 "PostgreSQL 에 연결할 수 없습니다" | Docker Desktop 실행 → `docker start pdfbrief-db` → `pg_isready` 확인 후 다시 시작. `DATABASE_URL 이 없습니다` 면 `backend/.env` 작성 |
 | `docker run` 때 "address already in use" (5432) | 이미 설치된 PostgreSQL 이 5432 사용 중 → 위 'DB 만들기'의 포트 변경 안내 |
 | "password authentication failed" / "database … does not exist" | `.env` 의 `DATABASE_URL` 계정·비밀번호·DB 이름이 `docker run` 때 값과 다름 |
-| "요약에 실패했습니다" | `backend/logs/app.log` 마지막 줄 확인. 모델 미설치면 `uv run python -m app.models_cli status` |
+| "요약에 실패했습니다" | `backend/logs/app.log` 마지막 줄 확인. 모델 미설치면 `uv run python -m scripts.models_cli status` |
 | 첫 요약이 매우 느림 / 시간 초과 | 모델 로딩 시간. `backend/config.yaml` 의 `ai.timeout_s` 를 늘리거나, `ai.llamacpp.max_loaded` 를 2~3 으로 올려 모델 전환을 줄이기 (RAM 16GB 이상) |
 | 메모리 부족으로 모델이 안 뜸 | 더 작은 양자화 모델로 교체 (BENCH_GUIDE.md 4장) 또는 `ai.llamacpp.ctx` 를 4096 으로 |

@@ -1,14 +1,14 @@
 """백엔드가 쓸 모델 확인·다운로드.
 
-  uv run python -m app.models_cli status   # config.yaml 의 모델별 준비 상태
-  uv run python -m app.models_cli pull     # 없는 모델 파일(GGUF) 다운로드 (Hugging Face → HF 캐시, bench 와 공유)
+  uv run python -m scripts.models_cli status   # config.yaml 의 모델별 준비 상태
+  uv run python -m scripts.models_cli pull     # 없는 모델 파일(GGUF) 다운로드 (Hugging Face → HF 캐시, bench 와 공유)
 """
 from __future__ import annotations
 
 import sys
 
-from . import config
-from .services.ai import LocalAI
+from app import config
+from app.services.ai import LocalAI
 
 
 def main(argv: list[str]) -> int:
@@ -28,7 +28,7 @@ def main(argv: list[str]) -> int:
                 if ref and llamacpp.local_path(ref) is None:
                     print(f"↓ {role} {s.name}: {ref}", flush=True)
                     llamacpp.download(ref)
-        print("완료. 상태 확인: uv run python -m app.models_cli status")
+        print("완료. 상태 확인: uv run python -m scripts.models_cli status")
         return 0
 
     for role, s in specs:

@@ -1,4 +1,4 @@
-"""tools/hwp_cli.py OS 분리 계층(hwp_os) 테스트. 네트워크·DB 없이 돈다."""
+"""scripts/hwp_cli.py OS 분리 계층(hwp_os) 테스트. 네트워크·DB 없이 돈다."""
 from __future__ import annotations
 
 import stat
@@ -7,7 +7,7 @@ import zipfile
 
 import pytest
 
-from tools.hwp_os import UnsupportedOs, detect
+from scripts.hwp_os import UnsupportedOs, detect
 
 # 릴리스 워크플로(release-binary.yml) 규격 그대로
 CASES = [

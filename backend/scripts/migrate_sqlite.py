@@ -1,7 +1,7 @@
 """v0.05 이전 SQLite(backend/data/pdfbrief.db) 데이터를 PostgreSQL 로 옮긴다.
 
-  uv run python -m app.migrate_sqlite                 # backend/data/pdfbrief.db → .env 의 DATABASE_URL
-  uv run python -m app.migrate_sqlite <sqlite 경로>
+  uv run python -m scripts.migrate_sqlite                 # backend/data/pdfbrief.db → .env 의 DATABASE_URL
+  uv run python -m scripts.migrate_sqlite <sqlite 경로>
 
 - 문서 ID 를 그대로 유지한다 (업로드 원본 경로·화면 링크가 그대로 맞도록). 이미 있는 ID 는 건너뛴다 → 여러 번 실행해도 안전.
 - 임베딩은 차원이 VECTOR(1024) 와 같을 때만 옮긴다. 아니면 건너뛰고, 나중에 POST /api/search/reindex 로 다시 만든다.
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config, db
+from app import config, db
 
 
 def _local_ts(s: str) -> datetime:

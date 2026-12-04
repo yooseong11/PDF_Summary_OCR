@@ -2,12 +2,12 @@
 """rhwp 개발용 CLI (Docker 없이 네이티브 실행, OS 자동 감지).
 
 사용 (backend/ 에서):
-  uv run python tools/hwp_cli.py fetch                     # 이 OS용 릴리스 바이너리를 backend/bin 에 받음
-  uv run python tools/hwp_cli.py fetch --os windows --arch AMD64   # 다른 OS용 지정 (기본: 자동 감지)
-  uv run python tools/hwp_cli.py check                     # OS·바이너리·버전·capabilities 확인
-  uv run python tools/hwp_cli.py convert in.hwp [-o out.pdf]  # 변환 + 매니페스트 출력
+  uv run python scripts/hwp_cli.py fetch                     # 이 OS용 릴리스 바이너리를 backend/bin 에 받음
+  uv run python scripts/hwp_cli.py fetch --os windows --arch AMD64   # 다른 OS용 지정 (기본: 자동 감지)
+  uv run python scripts/hwp_cli.py check                     # OS·바이너리·버전·capabilities 확인
+  uv run python scripts/hwp_cli.py convert in.hwp [-o out.pdf]  # 변환 + 매니페스트 출력
 
-OS별 차이(에셋명·압축·설치)는 tools/hwp_os.py 에 분리돼 있고, 이 파일은 흐름만 담당한다.
+OS별 차이(에셋명·압축·설치)는 scripts/hwp_os.py 에 분리돼 있고, 이 파일은 흐름만 담당한다.
 표준 라이브러리만 사용한다.
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ from urllib.request import urlopen
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
-from tools import hwp_os  # noqa: E402
+from scripts import hwp_os  # noqa: E402
 from app.errors import ExtractFailed  # noqa: E402
 from app.services import hwp  # noqa: E402
 

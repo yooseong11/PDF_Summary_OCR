@@ -22,7 +22,6 @@ from psycopg_pool import PoolTimeout
 
 from . import config, db
 from .errors import AppError, DBError
-from .libre_office_install import ensure as ensure_office
 from .routers import documents, jobs, search
 from .services import ai as ai_service
 from .services import hwp as hwp_service
@@ -74,9 +73,10 @@ def create_app(cfg: dict | None = None, ai: ai_service.AIService | None = None) 
     async def lifespan(app: FastAPI):
         check_tls(cfg)                                 # HTTPS 설정이 잘못됐으면 시작하지 않음 (DB 실패와 같은 방식)
         db.init(config.database_url(cfg))              # PostgreSQL 접속 + 스키마 적용 (실패하면 시작하지 않음)
-        if "PYTEST_CURRENT_TEST" not in os.environ and os.environ.get("PDFBRIEF_SKIP_OFFICE_INSTALL") != "1":
-            ok, detail = ensure_office()               # 없으면 OS 별로 설치 시도, 실패해도 시작은 계속
-            log.info("LibreOffice: %s (%s)", "사용 가능" if ok else "없음", detail)
+        if office_service.available(cfg)[0]:           # 설치는 하지 않는다 — 확인과 안내만
+            log.info("LibreOffice: 사용 가능")
+        else:
+            log.warning("LibreOffice 없음 — Office 문서는 비활성화됩니다 (설치: cd backend && uv run python -m scripts.setup_office)")
         app.state.ai = ai or ai_service.create(cfg)
         log.info("started ai_mode=%s db=postgresql", app.state.ai.mode)
         yield
