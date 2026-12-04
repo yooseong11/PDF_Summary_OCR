@@ -9,10 +9,11 @@ import threading
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
-from .. import config, db
+from .. import db
+from ..deps import get_ai, get_cfg, get_settings
 from ..errors import AppError, InternalError, NotFound, SummaryNotReady
 from ..schemas import (DeleteResponse, DocumentDetail, ListItem, ListResponse, SummaryMode, SummaryRequest,
                        SummaryResponse, UploadResponse)
@@ -23,10 +24,6 @@ from ..services.ai import normalize_llm
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 log = logging.getLogger("pdfbrief.api")
-
-
-def _ai(request: Request):
-    return request.app.state.ai
 
 
 def _doc_or_404(doc_id: int) -> dict:
@@ -61,16 +58,15 @@ def _stream_events(what: str, work):
 
 
 @router.post("", response_model=UploadResponse, summary="IF-01 업로드 및 텍스트·OCR 추출")
-def upload(request: Request, file: UploadFile = File(...),
+def upload(file: UploadFile = File(...),
            image_ocr: bool | None = Form(None, description="글자가 있는 쪽의 그림(그래프·캡처)도 읽기. 생략하면 설정 기본값(켬) — false 로 문서마다 끌 수 있음"),
-           stream: bool = Query(False, description="1 이면 진행 상황을 NDJSON 줄로 보내고 마지막 줄에 결과 (화면 진행 막대용)")):
-    cfg = config.get()
+           stream: bool = Query(False, description="1 이면 진행 상황을 NDJSON 줄로 보내고 마지막 줄에 결과 (화면 진행 막대용)"),
+           ai=Depends(get_ai), cfg: dict = Depends(get_cfg)):
     data = file.file.read()
     name = Path(file.filename or "upload").name
     kind = extract.validate(data, name, cfg)                  # 형식·크기 오류는 스트리밍 전에 일반 오류 응답으로
-    tracked = jobstore.create_upload_job(name, _ai(request))  # 알약용: 서버 등록은 요청 도착 즉시
+    tracked = jobstore.create_upload_job(name, ai)            # 알약용: 서버 등록은 요청 도착 즉시
     tracked_id = tracked["job_id"]
-    ai = _ai(request)
 
     def work(progress=None) -> UploadResponse:
         """차례가 오면 워커가 추출 → 저장 → 작업 상태 전이(서비스)를 하고, 여기서는 끝날 때까지 기다린다 (한 번에 한 파일, FIFO).
@@ -85,12 +81,11 @@ def upload(request: Request, file: UploadFile = File(...),
 
 # ------------------------------------------------------------------ IF-02
 @router.post("/{doc_id}/summary", response_model=SummaryResponse, summary="IF-02 키워드 분류 및 요약")
-def summarize_document(doc_id: int, request: Request, body: SummaryRequest | None = None,
-                       stream: bool = Query(False, description="1 이면 진행 상황(조각 메모·구간·최종 요약)을 NDJSON 줄로 보내고 마지막 줄에 결과")):
-    cfg = config.get()
+def summarize_document(doc_id: int, body: SummaryRequest | None = None,
+                       stream: bool = Query(False, description="1 이면 진행 상황(조각 메모·구간·최종 요약)을 NDJSON 줄로 보내고 마지막 줄에 결과"),
+                       ai=Depends(get_ai), cfg: dict = Depends(get_cfg)):
     _doc_or_404(doc_id)
     body = body or SummaryRequest()
-    ai = _ai(request)
     if stream:
         work = lambda progress: _summarize(doc_id, ai, cfg, body, progress)   # noqa: E731
         return StreamingResponse(_stream_events(f"summary {doc_id}", work), media_type="application/x-ndjson")
@@ -106,9 +101,9 @@ def _summarize(doc_id: int, ai, cfg: dict, body: SummaryRequest, on_progress=Non
 
 # ------------------------------------------------------------------ IF-03
 @router.get("", response_model=ListResponse, summary="IF-03 문서 목록·검색 (문서명·키워드)")
-def list_documents(request: Request, q: str | None = None, page: int = Query(1, ge=1)):
-    size = config.settings().search.page_size
-    rows, total = db.list_documents(q, page, size, _ai(request).embed_model())   # 행 = 요약 결과 (문서 × 방식)
+def list_documents(q: str | None = None, page: int = Query(1, ge=1), ai=Depends(get_ai), settings=Depends(get_settings)):
+    size = settings.search.page_size
+    rows, total = db.list_documents(q, page, size, ai.embed_model())   # 행 = 요약 결과 (문서 × 방식)
     kws = db.keywords_for_results([(d["id"], d["summary_mode"]) for d in rows if d["summary_mode"]])   # 한 번에
     items = [ListItem(document_id=d["id"], file_name=d["file_name"], created_at=d["created_at"],
                       page_count=d["page_count"], keywords=kws.get((d["id"], d["summary_mode"]), []),
@@ -136,10 +131,10 @@ def detail(doc_id: int, mode: SummaryMode | None = Query(None, description="볼 
 
 
 @router.get("/{doc_id}/file", summary="미리보기용 파일 (PDF·이미지는 원본, HWP·Office 는 변환 PDF)")
-def original(doc_id: int):
+def original(doc_id: int, cfg: dict = Depends(get_cfg)):
     d = _doc_or_404(doc_id)
     if d["file_type"] in ("hwp", "office"):
-        pdf = docs.ensure_preview_pdf(d, config.get())        # 사이드카가 없으면 지금 변환해 저장
+        pdf = docs.ensure_preview_pdf(d, cfg)        # 사이드카가 없으면 지금 변환해 저장
         return FileResponse(pdf, media_type="application/pdf", filename=f"{Path(d['file_name']).stem}.pdf")
     path = docs.original_file(d)
     media = mimetypes.guess_type(d["file_name"])[0] or "application/octet-stream"
@@ -166,12 +161,13 @@ def download(doc_id: int, format: str = Query("txt", pattern="^(txt|pdf)$"),
 
 # ------------------------------------------------------------------ 요약 결과 삭제 (v0.22)
 @router.delete("/{doc_id}", response_model=DeleteResponse, summary="요약 결과 삭제 (마지막 결과면 업로드 파일·원문·색인까지)")
-def delete(doc_id: int, mode: SummaryMode | None = Query(None, description="지울 요약 방식. 생략하면 문서 전체(요약 전 문서 포함)")):
+def delete(doc_id: int, mode: SummaryMode | None = Query(None, description="지울 요약 방식. 생략하면 문서 전체(요약 전 문서 포함)"),
+           cfg: dict = Depends(get_cfg)):
     try:
         doc = db.delete_result(doc_id, mode)
     except KeyError as e:
         raise NotFound(str(e)) from e
     if doc is not None:                                        # 문서까지 지웠으면 디스크의 원본·변환 PDF 도 정리 (용량)
-        docs.remove_files(config.get(), doc)
+        docs.remove_files(cfg, doc)
     log.info("delete document=%s mode=%s document_deleted=%s", doc_id, mode, doc is not None)
     return DeleteResponse(document_id=doc_id, mode=mode, document_deleted=doc is not None)

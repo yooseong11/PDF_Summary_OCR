@@ -91,6 +91,7 @@ def create_app(cfg: dict | None = None, ai: ai_service.AIService | None = None) 
         db.close()
 
     app = FastAPI(title="Dr.Doc (똑똑)", version="0.1.0", lifespan=lifespan)
+    app.state.cfg = cfg                                # 라우터는 deps.get_cfg 로 받는다 (config.get() 을 직접 읽지 않음)
     app.add_middleware(CORSMiddleware, allow_origins=config.settings(cfg).server.cors_origins,
                        allow_methods=["*"], allow_headers=["*"],
                        expose_headers=["Content-Disposition"])
@@ -130,7 +131,7 @@ def create_app(cfg: dict | None = None, ai: ai_service.AIService | None = None) 
 
     @app.get("/api/config", tags=["system"], summary="화면에서 쓰는 설정값과 모델 준비 상태")
     def client_config(request: Request):
-        c = config.get()
+        c = request.app.state.cfg
         s = config.settings(c)
         st = request.app.state.ai.status()
         return {

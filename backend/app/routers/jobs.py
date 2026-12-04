@@ -13,9 +13,10 @@ import asyncio
 import json
 import logging
 
-from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from .. import db
+from ..deps import get_ai, get_cfg
 from ..schemas import JobCreate, JobInfo, JobListResponse
 from ..services import jobs as jobstore
 from ..services.ai import normalize_llm
@@ -28,13 +29,13 @@ WS_IDLE_S = 30.0             # 알림이 없어도 이 간격으로 한 번 깨�
 
 
 @router.post("/api/jobs", response_model=JobInfo, summary="요약 작업 등록 (비동기)")
-def create_job(body: JobCreate, request: Request):
+def create_job(body: JobCreate, ai=Depends(get_ai), cfg: dict = Depends(get_cfg)):
     d = db.get_document(body.document_id)
     if not d:
         from ..errors import NotFound
         raise NotFound(f"document {body.document_id}")
     llm = normalize_llm(body.llm)
-    job = jobstore.adopt(body.document_id, body.mode, llm)
+    job = jobstore.adopt(body.document_id, body.mode, llm, cfg=cfg)
     if job is not None:
         log.info("job %s document=%s mode=%s queued (adopted)", job["job_id"], body.document_id, body.mode)
         return job
@@ -42,8 +43,7 @@ def create_job(body: JobCreate, request: Request):
     if job is not None:   # 같은 문서·방식이 이미 돌고 있으면 새로 만들지 않고 그걸 돌려준다
         log.info("job %s document=%s mode=%s already active (reused)", job["job_id"], body.document_id, body.mode)
         return job
-    job = jobstore.create_job(body.document_id, d["file_name"], body.mode, llm,
-                              request.app.state.ai)
+    job = jobstore.create_job(body.document_id, d["file_name"], body.mode, llm, ai, cfg=cfg)
     log.info("job %s document=%s mode=%s queued (fresh)", job["job_id"], body.document_id, body.mode)
     return job
 

@@ -126,6 +126,62 @@ def test_settings_without_argument_uses_active_config():
         config.set_active(config.load())
 
 
+# ------------------------------------------------------------------ 활성 설정은 한 번만 검증
+@pytest.fixture
+def validations(monkeypatch):
+    """Settings 검증(model_validate) 호출 수를 센다."""
+    calls = []
+    real = Settings.model_validate.__func__
+
+    def counting(cls, obj, *a, **k):
+        calls.append(obj)
+        return real(cls, obj, *a, **k)
+    monkeypatch.setattr(Settings, "model_validate", classmethod(counting))
+    return calls
+
+
+def test_active_settings_are_validated_once(validations):
+    config.set_active(config.with_patch({"search": {"top_k": 3}}))
+    try:
+        first = config.settings()
+        n = len(validations)
+        for _ in range(50):
+            assert config.settings() is first                       # 같은 객체
+            assert config.settings(config.get()) is first           # 활성 dict 를 직접 넘겨도 같음
+        assert len(validations) == n, f"검증이 반복됨: {len(validations) - n}번"
+    finally:
+        config.set_active(config.load())
+
+
+def test_set_active_replaces_cached_settings():
+    config.set_active(config.with_patch({"search": {"top_k": 3}}))
+    try:
+        assert config.settings().search.top_k == 3
+        config.set_active(config.with_patch({"search": {"top_k": 7}}))
+        assert config.settings().search.top_k == 7                  # 낡은 캐시를 돌려주지 않는다
+    finally:
+        config.set_active(config.load())
+
+
+def test_other_dicts_are_still_validated_each_time(validations):
+    cfg = {"extract": {"max_pages": 3}}                             # 활성 설정이 아닌 dict (테스트가 넘기는 일부 항목)
+    config.settings(cfg)
+    config.settings(cfg)
+    assert [v for v in validations if v is cfg] == [cfg, cfg]
+    assert config.settings(cfg) is not config.settings(cfg)
+
+
+def test_invalid_active_config_is_not_cached():
+    config.set_active({"extract": {"max_pages": "많이"}})
+    try:
+        with pytest.raises(ValidationError):
+            config.settings()
+        with pytest.raises(ValidationError):                        # 실패를 캐시해 두지 않고 계속 알린다
+            config.settings()
+    finally:
+        config.set_active(config.load())
+
+
 # ------------------------------------------------------------------ 호출부
 def test_validate_default_and_configured_extensions():
     pdf = b"%PDF-1.4 x"
@@ -222,3 +278,17 @@ def test_database_url_prefers_config_over_env(monkeypatch):
     monkeypatch.delenv("DATABASE_URL")
     with pytest.raises(RuntimeError, match="DATABASE_URL"):
         config.database_url({})
+
+
+# ------------------------------------------------------------------ 라우터는 앱에 붙은 설정을 쓴다 (전역 config.get() 이 아님)
+def test_routers_use_app_state_cfg_not_global(make_client):
+    """앱이 가진 설정과 전역 활성 설정이 달라도 라우터는 앱 설정을 따른다 (페이지 크기·업로드 상한)."""
+    with make_client(patch={"search": {"page_size": 3}, "upload": {"max_mb": 5}}) as c:
+        config.set_active(config.load())                            # 전역을 일부러 다른 값(기본 설정)으로
+        try:
+            assert c.get("/api/documents").json()["page_size"] == 3
+            assert c.get("/api/config").json()["max_upload_mb"] == 5
+            r = c.post("/api/documents", files={"file": ("big.pdf", b"%PDF-1.4 " + b"x" * (6 * 2**20), "application/pdf")})
+            assert r.status_code == 413 and r.json()["error"]["code"] == "FILE_TOO_LARGE"   # 5MB 상한을 앱 설정에서 읽음
+        finally:
+            config.set_active(config.load())

@@ -301,6 +301,16 @@ documents 1─1..N pages · 1─0..2 summaries(방식마다 1건, 같은 방식�
   (화면 정의서 SCR-02 의 '처리 중 잠금' 과 다름). 잠그는 것은 지금 돌고 있는 문서의 요약 방식·시작하기뿐.
   화면 주인 판단은 `savedRequest`(실행 번호)로만 — 업로드 진행 콜백도 자기 실행일 때만 화면을 바꾼다. 목록 클릭은 문서 번호로만 판단(파일 이름 비교 금지).
 
+### D25. 설정은 한 번만 검증하고, 라우터는 앱에 붙은 설정을 주입받는다 (2026-12-04)
+- 문제: `config.settings(cfg)` 가 호출마다 pydantic 검증을 다시 돌렸고(요청 경로 포함), 라우터가 전역 `config.get()` 을 직접 읽었다.
+- 검증: 활성 설정(`config.get()`/`set_active` 로 둔 dict)은 처음 한 번만 검증해 같은 `Settings` 를 돌려준다 (`config._parsed`, dict 객체 동일성으로 판단 —
+  활성 dict 를 직접 바꾸지 말고 `set_active` 로 교체). 활성이 아닌 dict(테스트가 넘기는 일부 항목만 있는 dict)는 예전처럼 부를 때마다 검증.
+  잘못된 값은 캐시하지 않고 계속 알린다 (시작 단계의 `create_app` 이 로그 남기고 중단).
+- 주입: `create_app` 이 `app.state.cfg` 를 붙이고(`app.state.ai` 는 lifespan), 라우터는 `deps.get_cfg`·`get_ai`·`get_settings` 를 `Depends` 로 받는다.
+  작업 워커는 작업을 만든 요청의 `cfg` 를 레코드에 들고 쓴다 (`jobs.create_job/adopt(cfg=)`, 없으면 `config.get()` 폴백).
+- 유지: 서비스 함수는 `cfg: dict` 시그니처 그대로 (settings.py 머리말의 이유). 전역 `db._pool`·`jobs._jobs`·import 시점 `app = create_app()` 도
+  이번엔 그대로 — `uvicorn app.main:app` 실행 방식과 테스트 구조가 걸려 있어 따로 결정한다.
+
 ## 측정 결과 — llama.cpp (M1 Pro 16GB, llama.cpp build 12774, 합성 샘플)
 
 | 태스크 | 모델 | 정확도 | 속도 | 필요 GPU 메모리 / RAM |

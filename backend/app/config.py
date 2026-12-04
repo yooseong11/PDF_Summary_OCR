@@ -31,6 +31,7 @@ CONFIG_PATH = Path(os.environ.get(ENV_CONFIG, BACKEND_DIR / "config.yaml"))
 load_dotenv(BACKEND_DIR / ".env")
 
 _active: dict | None = None
+_parsed: tuple[dict, Settings] | None = None    # (검증한 dict, 그 결과) — 활성 설정은 한 번만 검증한다
 
 
 def office_bin_env() -> str | None:
@@ -83,8 +84,18 @@ def set_active(cfg: dict) -> None:
 
 
 def settings(cfg: dict | None = None) -> Settings:
-    """cfg(없으면 현재 설정)의 타입 있는 뷰. 없는 값은 settings.py 의 기본값. 값이 잘못됐으면 ValidationError."""
-    return Settings.model_validate(get() if cfg is None else cfg)
+    """cfg(없으면 현재 설정)의 타입 있는 뷰. 없는 값은 settings.py 의 기본값. 값이 잘못됐으면 ValidationError.
+    활성 설정(config.get())은 처음 한 번만 검증하고 같은 결과를 돌려준다 — 활성 dict 는 바꾸지 말 것 (바꾸면 set_active 로 교체).
+    그 밖의 dict(테스트가 넘기는 일부 항목만 있는 dict 등)는 부를 때마다 검증한다."""
+    global _parsed
+    if cfg is None:
+        cfg = get()
+    if cfg is not _active:
+        return Settings.model_validate(cfg)
+    cached = _parsed
+    if cached is None or cached[0] is not cfg:
+        cached = _parsed = (cfg, Settings.model_validate(cfg))
+    return cached[1]
 
 
 def with_patch(patch: dict) -> dict:

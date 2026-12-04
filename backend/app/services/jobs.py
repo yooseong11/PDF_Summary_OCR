@@ -100,7 +100,7 @@ def run_exclusive(fn: Callable[[], Any]) -> Any:
 
 
 # ------------------------------------------------------------------ 작업 만들기
-def create_job(document_id: int, file_name: str, mode: str, llm: str, ai) -> dict:
+def create_job(document_id: int, file_name: str, mode: str, llm: str, ai, cfg: dict | None = None) -> dict:
     job_id = uuid.uuid4().hex[:12]
     now = time.time()
     job = {
@@ -117,6 +117,7 @@ def create_job(document_id: int, file_name: str, mode: str, llm: str, ai) -> dic
         "started_at": None,
         "finished_at": None,
         "ai": ai,  # 워커가 요약에 사용 (LocalAI 내부 lock 으로 직렬화)
+        "cfg": cfg,  # 워커가 요약에 쓸 설정 (없으면 config.get() — 레코드를 직접 넣는 테스트용 폴백)
     }
     with _job_lock:
         _jobs[job_id] = job
@@ -212,7 +213,7 @@ def fail_job(job_id: str, error: dict) -> None:
     _set(job_id, status="failed", finished_at=time.time(), error=error)
 
 
-def adopt(document_id: int, mode: str, llm: str) -> dict | None:
+def adopt(document_id: int, mode: str, llm: str, cfg: dict | None = None) -> dict | None:
     """추출까지 끝난 작업을 요약 큐에 이어붙인다 (없으면 None → 새로 만든다).
     FIFO 는 큐에 들어간 순서다 (업로드 시작 시각이 아니라 지금 들어온 순서)."""
     with _job_lock:
@@ -222,7 +223,7 @@ def adopt(document_id: int, mode: str, llm: str) -> dict | None:
         return None
     cands.sort(key=lambda j: j["created_at"], reverse=True)
     job = cands[0]
-    _set(job["job_id"], mode=mode, llm=llm, status="queued", error=None, progress={"stage": "queued"})
+    _set(job["job_id"], mode=mode, llm=llm, cfg=cfg, status="queued", error=None, progress={"stage": "queued"})
     submit(lambda: _run_job(job["job_id"]), job["job_id"])
     with _job_lock:
         return _public(_jobs[job["job_id"]])
@@ -336,7 +337,7 @@ def _run_job(job_id: str) -> None:
         return
     _set(job_id, status="running", started_at=time.time(), progress={"stage": "summarizing"})
     try:
-        result = pipeline.run_summary(job["document_id"], job["llm"], job["mode"], job["ai"], config.get(),
+        result = pipeline.run_summary(job["document_id"], job["llm"], job["mode"], job["ai"], job.get("cfg") or config.get(),
                                       on_progress=_progress_cb(job_id))
         _set(job_id, status="done", finished_at=time.time(),
              progress={"stage": "done"}, result=result)

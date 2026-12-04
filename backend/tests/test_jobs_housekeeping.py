@@ -203,3 +203,36 @@ def test_listener_error_does_not_break_job_processing():
         assert jobstore.get_job(job["job_id"])["status"] == "extracting"
     finally:
         unsub()
+
+
+# ------------------------------------------------------------------ 워커는 작업을 만든 쪽이 준 설정을 쓴다
+def test_worker_uses_cfg_given_at_creation(monkeypatch):
+    seen = []
+
+    def fake(doc_id, llm, mode, ai, cfg, on_progress=None):
+        seen.append(cfg)
+        return {"document_id": doc_id}
+    monkeypatch.setattr(jobstore.pipeline, "run_summary", fake)
+    mine = {"summary": {"chunk_chars": 123}}
+    job = jobstore.create_job(7, "a.pdf", "default", "local", ai=None, cfg=mine)
+    jobstore.submit(lambda: None).result(5)                          # 앞선 작업이 다 끝날 때까지 (같은 FIFO)
+    for _ in range(100):
+        if jobstore.get_job(job["job_id"])["status"] in ("done", "failed"):
+            break
+        time.sleep(0.05)
+    assert jobstore.get_job(job["job_id"])["status"] == "done" and seen == [mine]
+    assert "cfg" not in jobstore.get_job(job["job_id"])             # API 로 나가는 작업 정보에는 설정을 싣지 않는다
+
+
+def test_adopt_hands_cfg_to_the_summary(monkeypatch):
+    seen = []
+    monkeypatch.setattr(jobstore.pipeline, "run_summary",
+                        lambda doc_id, llm, mode, ai, cfg, on_progress=None: seen.append(cfg) or {"document_id": doc_id})
+    _put("up", "extracted", document_id=9)
+    mine = {"summary": {"chunk_chars": 5}}
+    assert jobstore.adopt(9, "default", "local", cfg=mine)["status"] == "queued"
+    for _ in range(100):
+        if jobstore.get_job("up")["status"] == "done":
+            break
+        time.sleep(0.05)
+    assert seen == [mine]
