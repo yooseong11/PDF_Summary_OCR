@@ -1,6 +1,7 @@
 import { JobPill } from '../components/JobPill'
 import { CompactBar } from '../components/CompactBar'
-import { SearchIsland } from '../components/SearchIsland'
+import { DocumentSearch } from '../components/DocumentSearch'
+import { DocumentsProvider } from '../context/DocumentsProvider'
 import { Header } from '../components/Header'
 import { ModelPanel } from '../components/ModelPanel'
 import { Outlet } from 'react-router-dom'
@@ -8,16 +9,15 @@ import { useAppContext } from '../context/AppContext'
 import { AppProvider } from '../context/AppProvider'
 
 export function AppLayout() {
-  return <AppProvider><LayoutContent /></AppProvider>
+  return <AppProvider><DocumentsProvider><LayoutContent /></DocumentsProvider></AppProvider>
 }
 
 function LayoutContent() {
   const {
     allowed, blockedReason, busy, canSubmit, cfg, cfgError,
     chooseFile, chooseSummaryMode, docId, file, goHome, job,
-    jobsConnected, listLoading, listMode, listQ, loadConfig, openJob,
-    pillJobs, run, savedLoading, searchList, setListMode, setListQ,
-    showWorkspace, shownTotal, summaryMode, tab, toast,
+    jobsConnected, loadConfig, openJob,
+    pillJobs, run, savedLoading, showWorkspace, shownTotal, summaryMode, tab, toast,
   } = useAppContext()
   return (
     <div className="app">
@@ -35,11 +35,7 @@ function LayoutContent() {
             onSubmit={() => run(docId !== undefined && (job.stage === 'idle' || job.stage === 'error' || job.stage === 'done'))}
           />
         ) : tab === 'list' ? (
-          <SearchIsland
-            q={listQ} mode={listMode} loading={listLoading}
-            onQ={setListQ} onMode={setListMode}
-            onSubmit={() => searchList(listMode, listQ, 1)}
-          />
+          <DocumentSearch />
         ) : undefined} />
       {cfgError && (
         <div className="banner err">{cfgError} <button className="btn sm" onClick={loadConfig}>다시 연결</button></div>

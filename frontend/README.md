@@ -15,3 +15,5 @@ Node 22.13 이상을 사용한다. 설치는 `npm ci`, 개발 서버는 `npm run
 Vite 개발·미리보기 서버는 상세 URL 직접 접속을 지원한다. 별도 정적 서버로 배포할 때는 `/api`와 정적 파일을 제외한 화면 경로를 `index.html`로 연결하는 SPA fallback 설정이 필요하다.
 
 검증: `npm run build`, `npm run lint`, `npm test`. API를 대체하는 브라우저 회귀 검사는 개발 서버 실행 후 `node e2e/missing-file.mjs`로 수행한다.
+
+문서 검색·목록·삭제·재색인·자동 갱신은 `useDocuments`가 담당한다. `DocumentsProvider`는 헤더 검색창과 목록 페이지에 같은 상태를 제공하며 화면 이동 시에도 유지된다. 검색 조건은 URL에 저장하지 않는다.
