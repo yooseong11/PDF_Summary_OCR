@@ -100,7 +100,6 @@ def _put_record(job_id, status, created_at, document_id=1, queued_at=None):
         if queued_at is not None:
             rec["queued_at"] = queued_at
         jobstore._jobs[job_id] = rec
-        jobstore._bump()
 
 
 def test_extract_waits_for_running_summary():

@@ -314,9 +314,6 @@ def summarize_sections(sections: list[dict], llm: str, ai: AIService, cfg: dict,
     return out
 
 
-MODES = ("default", "sections")
-
-
 def summarize(pages: list[dict], llm: str, ai: AIService, cfg: dict,
               mode: str = "default", on_progress=None) -> tuple[dict, list[dict], str, float]:
     """(summary{overview,key_points,conclusion,mode,sections}, keywords[{word,category,pages}], 모델명, 소요 초).
