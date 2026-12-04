@@ -1,12 +1,5 @@
 export interface SegOption { value: string; label: string; title?: string }
 
-export type SearchMode = 'keyword' | 'similar'
-
-export const SEARCH_MODE_OPTIONS: [SegOption, SegOption] = [
-  { value: 'keyword', label: '키워드 검색', title: '문서명 또는 키워드로 검색합니다. 비우면 전체를 보여줍니다.' },
-  { value: 'similar', label: '유사 문서 검색', title: '찾고 싶은 내용을 문장으로 입력하면 비슷한 문서를 찾아줍니다.' },
-]
-
 export const SUMMARY_MODE_OPTIONS: [SegOption, SegOption] = [
   { value: 'default', label: '기본', title: '문서 전체를 하나의 요약으로 만듭니다.' },
   {

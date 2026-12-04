@@ -244,13 +244,7 @@ try {
   await page.getByRole('button', { name: '검색' }).click()
   await page.getByText('검색 결과가 없습니다').waitFor()
   check('MSG-06 빈 결과', true)
-  await page.getByLabel('유사 문서 검색').check()
-  await page.getByPlaceholder(/문장으로 입력/).fill('문서 디지털화 추진 계획')
-  await page.getByRole('button', { name: '검색' }).click()
-  await page.waitForTimeout(800)
-  await shot(page, '09-similar')
-  const scoreCell = await page.locator('.doc-table tbody tr td.num').first().innerText().catch(() => '')
-  check('유사 문서 검색 유사도 표시', /\d\.\d\d/.test(scoreCell), scoreCell)
+  // (유사 문서 검색은 목록 검색창이 아니라 문서 상세의 '비슷한 문서'에서 한다 — 그쪽은 API 모킹 e2e 로 확인)
 
   // 저장된 결과 열기 (다시 요약하지 않음)
   const before = summaryCalls

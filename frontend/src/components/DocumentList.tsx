@@ -6,11 +6,9 @@ import { INDEX_TAG, MODE_LABEL, MSG } from '../messages'
 import { shortTime } from '../lib/format'
 import { isPillJob, jobBadge, waitList } from '../lib/jobs'
 import { listRowKey, type ListRow } from '../lib/list'
-import type { SearchMode } from '../lib/seg'
 
 interface Props {
   rows: ListRow[] | null
-  mode: SearchMode
   page: number
   pages: number
   total: number
@@ -42,7 +40,7 @@ type DisplayItem =
   | { kind: 'job'; job: JobInfo; time: number }
   | { kind: 'row'; row: ListRow; time: number }
 
-export function DocumentList({ rows, mode, page, pages, total, loading, error, note, deletingKey, jobsByDoc, activeJobs, onRemove, onOpen, onOpenJob, onPage }: Props) {
+export function DocumentList({ rows, page, pages, total, loading, error, note, deletingKey, jobsByDoc, activeJobs, onRemove, onOpen, onOpenJob, onPage }: Props) {
   // 아직 문서 행이 없는 진행중 작업 (미연결 업로드 + 목록 새로고침 전). 서버와 같은
   // 최근 활동순으로 섞어서 보여준다 (별도 박스 없이 표시만 붙임)
   const rowIds = new Set((rows ?? []).map((r) => r.document_id))
@@ -69,7 +67,7 @@ export function DocumentList({ rows, mode, page, pages, total, loading, error, n
     const ro = new ResizeObserver(update)
     ro.observe(box)
     return () => ro.disconnect()
-  }, [page, pages, mode])
+  }, [page, pages])
 
   return (
     <>
@@ -84,7 +82,7 @@ export function DocumentList({ rows, mode, page, pages, total, loading, error, n
             <th>대표 키워드</th><th className="num">유사도</th>
           </tr>
         </thead>
-        <tbody key={`${mode}:${page}:${total}`}>
+        <tbody key={`${page}:${total}`}>
           {items.map((it, index) => {
             if (it.kind === 'job') {
               const j = it.job
@@ -117,7 +115,7 @@ export function DocumentList({ rows, mode, page, pages, total, loading, error, n
             // 바로 위 행과 같은 업로드(문서)의 다른 결과면 묶음 표시 — 같은 이름의 다른 업로드와 구분
             // 작업중 행이 사이에 끼면 묶음을 끊는다 (헷갈리지 않게)
             const prev = items[index - 1]
-            const sameUpload = mode === 'keyword' && prev?.kind === 'row' && prev.row.document_id === r.document_id
+            const sameUpload = prev?.kind === 'row' && prev.row.document_id === r.document_id
             return (
             <tr key={listRowKey(r)} className={sameUpload ? 'same-upload' : undefined}
               onClick={() => onOpen(r.document_id, r.file_name, r.mode)}
@@ -128,24 +126,22 @@ export function DocumentList({ rows, mode, page, pages, total, loading, error, n
                     ? <span className="muted" title="바로 위와 같은 업로드의 다른 요약 결과">└ 같은 업로드</span>
                     : <span className="name-text">{r.file_name}</span>}
                   {/* 유사 검색 색인 상태 (v0.26) — 문서 단위라 같은 업로드의 첫 행에만 */}
-                  {mode === 'keyword' && !sameUpload && r.index_status && r.index_status !== 'ok' && (
+                  {!sameUpload && r.index_status && r.index_status !== 'ok' && (
                     <span className={`index-tag ${r.index_status}`} title={INDEX_TAG[r.index_status].title(r.index_error)}>
                       {INDEX_TAG[r.index_status].label}
                     </span>
                   )}
-                  {mode === 'keyword' && (
-                    <button type="button" className="row-del" disabled={deletingKey !== null}
-                      aria-label={`${r.file_name} ${r.mode ? MODE_LABEL[r.mode] + ' 요약 결과' : '문서'} 삭제`}
-                      title={deletingKey === listRowKey(r) ? '삭제 중…'
-                        : r.mode && (r.doc_modes?.length ?? 0) > 1 ? '이 요약 결과만 삭제' : '삭제 (업로드 파일·원문까지)'}
-                      onClick={(e) => { e.stopPropagation(); onRemove(r) }}>
-                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                        <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12"
-                          fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                        <path d="M10 11v6M14 11v6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-                      </svg>
-                    </button>
-                  )}
+                  <button type="button" className="row-del" disabled={deletingKey !== null}
+                    aria-label={`${r.file_name} ${r.mode ? MODE_LABEL[r.mode] + ' 요약 결과' : '문서'} 삭제`}
+                    title={deletingKey === listRowKey(r) ? '삭제 중…'
+                      : r.mode && (r.doc_modes?.length ?? 0) > 1 ? '이 요약 결과만 삭제' : '삭제 (업로드 파일·원문까지)'}
+                    onClick={(e) => { e.stopPropagation(); onRemove(r) }}>
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                      <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12"
+                        fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d="M10 11v6M14 11v6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                    </svg>
+                  </button>
                 </span>
               </td>
               <td className="mode-cell">{(() => {
@@ -154,7 +150,7 @@ export function DocumentList({ rows, mode, page, pages, total, loading, error, n
                 const queuedIdx = jm && live ? waitList(live).indexOf(jm) : -1
                 return (<>
                   {r.mode ? <span className={`mode-tag ${r.mode}`}>{MODE_LABEL[r.mode]}</span>
-                    : mode === 'keyword' ? <span className="muted">요약 전</span> : <span className="muted">최근 결과</span>}
+                    : <span className="muted">요약 전</span>}
                   {jm && (
                     <span className="mode-tag running"
                       title="진행중인 작업이 있습니다. 클릭하면 이어봅니다">
@@ -177,9 +173,9 @@ export function DocumentList({ rows, mode, page, pages, total, loading, error, n
       {error && <div className="err center">{error}</div>}
       {note && <div className="muted small center">{note}</div>}
       </section>
-      {/* 유사 검색·1페이지뿐일 때도 같은 높이의 빈 자리를 남겨, 모드·페이지가 바뀌어도 카드 위치가 그대로 */}
-      {!(mode === 'keyword' && pages > 1) && <div className="pager-island pager-placeholder" aria-hidden="true" />}
-      {mode === 'keyword' && pages > 1 && (
+      {/* 1페이지뿐일 때도 같은 높이의 빈 자리를 남겨, 페이지가 바뀌어도 카드 위치가 그대로 */}
+      {!(pages > 1) && <div className="pager-island pager-placeholder" aria-hidden="true" />}
+      {pages > 1 && (
         <div className="pager-island">
           <button type="button" className="pager-nav" disabled={page <= 1}
             onClick={() => onPage(page - 1)} aria-label="이전 페이지">‹</button>

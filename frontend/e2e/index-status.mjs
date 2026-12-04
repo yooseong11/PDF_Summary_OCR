@@ -61,13 +61,8 @@ try {
   assert.equal(await page.locator('.tabs').getByRole('link', { name: '문서 목록' }).getAttribute('class'), 'active',
     '다시 색인 버튼을 눌러도 행(결과 열기)이 눌리면 안 됨')
 
-  // 3) 유사 검색: 요약된 37건 중 30건만 대상이라는 안내
-  await page.getByText('유사 문서 검색', { exact: true }).click()
-  await page.getByPlaceholder(/문장/).fill('인구 조사 결과')
-  await page.getByRole('button', { name: '검색' }).click()
-  await page.getByText('요약된 문서 37건 중 30건만 유사 검색 대상입니다 (색인 실패 7건)', { exact: false }).waitFor()
   assert.deepEqual(consoleErrors, [])
-  console.log("PASS: 목록 '유사 검색 제외'(이유 툴팁)·'색인 없음' 표시, 다시 색인(그 문서만·행 안 열림·표시 사라짐), 유사 검색 37건 중 30건 안내")
+  console.log("PASS: 목록 '유사 검색 제외'(이유 툴팁)·'색인 없음' 표시, 다시 색인(그 문서만·행 안 열림·표시 사라짐)")
 } finally {
   await browser.close()
 }

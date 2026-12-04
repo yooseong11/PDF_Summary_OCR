@@ -51,5 +51,5 @@ export function similarCoverageNote(summarized: number, indexed: number, failed:
   if (summarized === 0 || indexed >= summarized) return null
   const missing = summarized - indexed
   const why = failed > 0 ? `색인 실패 ${failed}건${missing > failed ? `, 색인 없음·진행 중 ${missing - failed}건` : ''}` : `색인 없음·진행 중 ${missing}건`
-  return `요약된 문서 ${summarized}건 중 ${indexed}건만 유사 검색 대상입니다 (${why}). '키워드 검색' 목록에서 문서를 열어 '다시 색인' 을 누르면 다시 시도합니다.`
+  return `요약된 문서 ${summarized}건 중 ${indexed}건만 유사 검색 대상입니다 (${why}). 문서 목록에서 문서를 열어 '다시 색인' 을 누르면 다시 시도합니다.`
 }
